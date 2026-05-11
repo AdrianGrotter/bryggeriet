@@ -1,0 +1,3 @@
+# Bryggeriet API — Bruno collection
+
+This folder is a [Bruno](https://www.usebruno.com/) collection covering the Bryggeriet HTTP API. Open the folder in the Bruno GUI (File -> Open Collection) to browse and execute requests interactively, or run the whole collection from the terminal with the Bruno CLI: `npm i -g @usebruno/cli` then `bru run --env local` from inside this directory (swap `local` for `production` to hit the deployed api). Pick the environment matching where the API is running. The collection currently contains only a `Healthz` smoke test; it grows alongside the API as endpoints land.

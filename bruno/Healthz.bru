@@ -1,0 +1,21 @@
+meta {
+  name: Healthz
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{base_url}}/healthz
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.status).to.equal(200);
+  });
+
+  test("body has ok status", function() {
+    expect(res.body.status).to.equal("ok");
+  });
+}

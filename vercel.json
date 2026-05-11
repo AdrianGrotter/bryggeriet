@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": null,
+  "installCommand": null,
+  "framework": null,
+  "ignoreCommand": "echo 'Root project ignored — use apps/web and apps/api Vercel projects'"
+}
