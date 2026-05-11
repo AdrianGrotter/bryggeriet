@@ -27,9 +27,15 @@ All of the above are provided by the repo-root Nix dev shell (`flake.nix`).
 ## Run
 
 ```sh
-cd apps/apphost
-dotnet run
+# Preferred — uses the Aspire 13 CLI (provided by the Nix dev shell):
+aspire run --project apps/apphost
+
+# Equivalent — using dotnet directly:
+cd apps/apphost && dotnet run
 ```
+
+The `aspire` CLI also exposes `aspire publish`, `aspire new`, and per-resource controls
+from the terminal; see `aspire --help` for the full surface.
 
 The Aspire dashboard opens at `https://bryggeriet.dev.localhost:17000` (the `*.dev.localhost`
 TLD resolves to `127.0.0.1` so cookies and CORS behave the same as a real subdomain). From

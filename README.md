@@ -17,8 +17,9 @@ Python 3.13 / FastAPI · Next.js · PostgreSQL · .NET Aspire 13 (local) · Nix 
 ### Steps
 
 ```sh
-direnv allow                  # one-time, loads the Nix flake
-cd apps/apphost && dotnet run # boots api, web, and Postgres together
+direnv allow                          # one-time, loads the Nix flake
+aspire run --project apps/apphost     # boots api, web, and Postgres together
+# (or `cd apps/apphost && dotnet run` — same effect)
 ```
 
 Aspire prints a dashboard URL on startup — `https://bryggeriet.dev.localhost:17000`. From there:

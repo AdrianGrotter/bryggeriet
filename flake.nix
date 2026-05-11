@@ -4,8 +4,9 @@
 #   - Python 3.13 + uv (FastAPI backend)
 #   - Node 22 LTS + corepack (Next.js frontend; pnpm/yarn via corepack)
 #   - .NET SDK 10 (Aspire 13 AppHost for local orchestration)
+#   - Aspire CLI (`aspire run`, `aspire publish` — the Aspire 13 workflow tool)
 #   - PostgreSQL 16 client tooling (psql, pg_dump); server runs via Aspire/Docker
-#   - Vercel CLI (deploy target), Bruno CLI (API testing), gh, jq, git, direnv
+#   - Vercel CLI (deploy target), gh, jq, git, direnv
 #
 # Enter the shell with:
 #     nix develop
@@ -14,12 +15,16 @@
   description = "Bryggeriet dev shell — Python/FastAPI + Next.js + .NET Aspire + Postgres";
 
   inputs = {
-    # Pinned to nixos-25.05 (stable channel current as of May 2026).
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.05";
+    # Pinned to nixos-25.11 (stable channel current as of May 2026).
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
     flake-utils.url = "github:numtide/flake-utils";
+
+    # Aspire 13 CLI — `aspire run` / `aspire publish` etc. Bundles its own
+    # dotnet acquisition path so it works even when nixpkgs' dotnet lags.
+    aspire-cli.url = "github:KennethHoff/aspire-cli-flake";
   };
 
-  outputs = { self, nixpkgs, flake-utils }:
+  outputs = { self, nixpkgs, flake-utils, aspire-cli }:
     flake-utils.lib.eachSystem [
       "x86_64-darwin"
       "aarch64-darwin"
@@ -69,12 +74,14 @@
       in
       {
         devShells.default = pkgs.mkShell {
-          packages = baseTools ++ optionalTools;
+          packages = baseTools ++ optionalTools ++ [
+            aspire-cli.packages.${system}.default
+          ];
 
           shellHook = ''
             export UV_PYTHON=python3.13
             export DOTNET_CLI_TELEMETRY_OPTOUT=1
-            echo "bryggeriet dev shell — $(python --version 2>&1), node $(node --version), .NET $(dotnet --version)"
+            echo "bryggeriet dev shell — $(python --version 2>&1), node $(node --version), .NET $(dotnet --version), aspire $(aspire --version 2>/dev/null || echo unknown)"
           '';
         };
       });
