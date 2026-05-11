@@ -68,6 +68,22 @@ export default async function Page() {
         </form>
       </header>
 
+      <Link
+        href="/recipes"
+        className="group block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950"
+      >
+        <Card className="transition-colors group-hover:bg-slate-50">
+          <CardHeader>
+            <CardTitle className="text-base">Recipes</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-slate-600">
+              Browse, create, and edit your homebrew recipes.
+            </p>
+          </CardContent>
+        </Card>
+      </Link>
+
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <CardTitle className="text-base">API health</CardTitle>
