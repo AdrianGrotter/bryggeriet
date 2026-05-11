@@ -8,9 +8,13 @@ const SESSION_COOKIE = "bryggeriet_session";
  * We deliberately do NOT validate the session against the API here — that
  * would add a network round-trip to every request. Server Components and
  * Server Actions call getCurrentUser() to do the real validation; this
- * middleware just keeps logged-out users out of the app shell.
+ * proxy just keeps logged-out users out of the app shell.
+ *
+ * Renamed from middleware.ts → proxy.ts to match Next 16's new file
+ * convention. The behaviour is identical; only the file name and the
+ * exported function name changed.
  */
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const sessionCookie = request.cookies.get(SESSION_COOKIE);
   if (sessionCookie?.value) {
     return NextResponse.next();
