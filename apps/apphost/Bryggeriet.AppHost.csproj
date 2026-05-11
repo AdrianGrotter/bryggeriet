@@ -1,39 +1,33 @@
-<Project Sdk="Microsoft.NET.Sdk">
-
-  <!--
-    Bryggeriet AppHost — local-development orchestrator only.
-    Production deploys to Vercel; this project is never shipped.
-  -->
-
+<Project Sdk="Aspire.AppHost.Sdk/13.3.0">
   <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <IsAspireHost>true</IsAspireHost>
-    <UserSecretsId>bryggeriet-apphost-dev</UserSecretsId>
-    <RootNamespace>Bryggeriet.AppHost</RootNamespace>
+    <UserSecretsId>39f5249e-0821-4da4-afae-3eb5890960ff</UserSecretsId>
+
+    <NoWarn>
+      $(NoWarn);
+      ASPIRECERTIFICATES001; <!-- Python app doesn't ship an HTTPS cert -->
+      ASPIREJAVASCRIPT001;   <!-- AddNextJsApp is preview-marked -->
+      ASPIREBROWSERLOGS001;  <!-- WithBrowserLogs is preview-marked -->
+    </NoWarn>
   </PropertyGroup>
 
+  <!--
+    Aspire defaults all ProjectReferences to be Aspire resources; opt out so a
+    plain ProjectReference doesn't accidentally become a managed resource.
+  -->
+  <ItemDefinitionGroup>
+    <ProjectReference>
+      <IsAspireProjectResource>false</IsAspireProjectResource>
+    </ProjectReference>
+  </ItemDefinitionGroup>
+
   <ItemGroup>
-    <!-- Core Aspire AppHost SDK. Pin to a stable 9.x range; let NuGet resolve patch. -->
-    <PackageReference Include="Aspire.Hosting.AppHost" Version="9.0.0" />
-
-    <!-- Postgres integration: AddPostgres(), WithDataVolume(), WithPgAdmin(), AddDatabase(). -->
-    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="9.0.0" />
-
-    <!--
-      Node.js integration: provides AddNpmApp() so we can launch `npm run dev` for Next.js
-      with proper Aspire lifecycle, logs, and endpoint plumbing.
-    -->
-    <PackageReference Include="Aspire.Hosting.NodeJs" Version="9.0.0" />
-
-    <!--
-      Python integration: Aspire ships Aspire.Hosting.Python with AddPythonApp(), but it
-      assumes a venv layout and `python -m`. We use `uv run uvicorn ...` instead, which
-      AddExecutable handles cleanly, so we intentionally do NOT take this package as a
-      dependency. (TODO verify: if Aspire 9.x adds a uv-aware overload later, switch.)
-    -->
+    <PackageReference Include="Aspire.Hosting.Browsers" Version="13.3.0-preview.1.26256.5" />
+    <PackageReference Include="Aspire.Hosting.JavaScript" Version="13.3.0" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.3.0" />
+    <PackageReference Include="Aspire.Hosting.Python" Version="13.3.0" />
   </ItemGroup>
-
 </Project>

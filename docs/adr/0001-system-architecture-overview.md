@@ -67,7 +67,7 @@ Build Bryggeriet as a three-app monorepo, deploy it all on Vercel, and use .NET 
 
 ### 5. Local orchestration
 
-- **.NET Aspire 9 AppHost**. A single `dotnet run` from `apps/apphost/` launches the Postgres container, `uvicorn` for the API, `next dev` for the web app, and the Aspire dashboard. Service URLs and connection strings flow from the AppHost into each child process as environment variables.
+- **.NET Aspire 13 AppHost** (single-file `AppHost.cs`, top-level statements, .NET 10 target). A single `dotnet run` from `apps/apphost/` launches the Postgres container, `uvicorn` for the API (via `AddUvicornApp(...).WithUv()`), `next dev` for the web app (via `AddNextJsApp(...)`), and the Aspire dashboard. Service URLs and connection strings flow from the AppHost into each child process as environment variables.
 
 ### 6. Deployment
 

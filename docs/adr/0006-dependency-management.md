@@ -15,7 +15,7 @@
 
 ## Context
 
-Local development for Bryggeriet touches three language runtimes — Python (the FastAPI api), Node (the Next.js web), and .NET (the Aspire AppHost from [ADR 0004](0004-local-development-orchestration.md)) — plus a handful of ambient tools: the `psql` client, `jq`, the GitHub CLI, the Vercel CLI, and the Bruno CLI for API tests. The friend group includes occasional contributors who may not have any of these installed, and who will not stick around to debug "your Python is 3.11 but the project wants 3.13" or "your `dotnet` is .NET 8 but Aspire 9 needs 9".
+Local development for Bryggeriet touches three language runtimes — Python (the FastAPI api), Node (the Next.js web), and .NET (the Aspire AppHost from [ADR 0004](0004-local-development-orchestration.md)) — plus a handful of ambient tools: the `psql` client, `jq`, the GitHub CLI, the Vercel CLI, and the Bruno CLI for API tests. The friend group includes occasional contributors who may not have any of these installed, and who will not stick around to debug "your Python is 3.11 but the project wants 3.13" or "your `dotnet` is .NET 9 but Aspire 13 needs .NET 10".
 
 The forcing function is the gap between `git clone` and a working dev shell. A README that lists eight `brew install`s and three `nvm`/`pyenv`/`dotnet install-script` steps is the failure mode we are avoiding. We want one command that puts every tool on the `PATH` at the right version, and we want CI to use the same one.
 
@@ -32,7 +32,7 @@ A `flake.nix` at the repo root pins the toolchain to `nixos-25.05` (or whichever
 - `uv` — Python project/dep manager.
 - `python313` — the Python interpreter (`UV_PYTHON=python3.13` set in `shellHook`).
 - `nodejs_22` and `corepack` — Node runtime and the package-manager shim.
-- `dotnet-sdk_9` (or `_10` if the channel has it) — .NET SDK for Aspire.
+- `dotnet-sdk_10` — .NET SDK for Aspire 13 (the AppHost targets `net10.0`).
 - `postgresql_16` — the `psql` client (the server runs in a container, see [ADR 0004](0004-local-development-orchestration.md)).
 - `git`, `direnv`, `jq`, `gh` — ambient tooling.
 - `vercel-cli` — best-effort; if the Nixpkgs build lags, the flake notes the `npm i -g vercel` fallback in a comment.
@@ -89,7 +89,7 @@ Treating Python wheels, npm modules, and NuGet packages as Nix packages would me
 ### Positive
 
 1. **One command to onboard**: `direnv allow` (or `nix develop` for the explicit form) yields the full toolchain at the pinned versions.
-2. **No version drift**: every contributor and CI run uses the same `python313`, `nodejs_22`, and `dotnet-sdk_9` from the same Nixpkgs commit.
+2. **No version drift**: every contributor and CI run uses the same `python313`, `nodejs_22`, and `dotnet-sdk_10` from the same Nixpkgs commit.
 3. **CI and local dev share the toolchain**: CI uses `nix develop -c <command>`; the only difference between local and CI is the working directory and the env vars.
 4. **No `pyenv`/`nvm`/`dotnet install-script` chain**: contributors do not install language-specific version managers separately. The flake replaces all three.
 

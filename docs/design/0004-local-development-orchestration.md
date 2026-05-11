@@ -10,7 +10,7 @@
 
 ## Overview
 
-This spec describes the concrete shape of the .NET Aspire AppHost at `apps/apphost/` that orchestrates Bryggeriet's local stack: a Postgres 16 container (with pgAdmin sidecar), a FastAPI uvicorn process, and a Next.js dev server. It enumerates each service's command, working directory, port, and environment-variable wiring; sketches the startup sequence; and calls out the operational details (dashboard URL, data persistence, hot-reload behaviour, in-source `TODO` items) that future contributors need.
+This spec describes the concrete shape of the .NET Aspire 13 AppHost at `apps/apphost/` that orchestrates Bryggeriet's local stack: a Postgres 16 container, a FastAPI uvicorn process (via Aspire's first-class `AddUvicornApp` + `WithUv()` integration), and a Next.js dev server (via `AddNextJsApp` + `WithBrowserLogs`). The AppHost is a single-file `AppHost.cs` with top-level statements targeting .NET 10. It enumerates each service's command, working directory, port, and environment-variable wiring; sketches the startup sequence; and calls out the operational details (dashboard URL, data persistence, hot-reload behaviour) that future contributors need.
 
 The AppHost is **local-only**. Production runs on Vercel — see [0005: Deployment Topology](0005-deployment-topology.md). Toolchain provisioning (`dotnet`, `uv`, `node`) comes from the Nix dev shell — see [0006: Dependency Management](../adr/0006-dependency-management.md). The architectural framing of the three-app monorepo is in [0001: System Architecture Overview](0001-system-architecture-overview.md).
 
@@ -26,11 +26,11 @@ The AppHost is **local-only**. Production runs on Vercel — see [0005: Deployme
 
 ```mermaid
 graph TB
-    AppHost["Bryggeriet.AppHost<br/>(dotnet run)"]
-    Postgres["postgres<br/>(Postgres 16 + pgAdmin)<br/>localhost:5432"]
+    AppHost["Bryggeriet.AppHost<br/>(dotnet run · net10.0)"]
+    Postgres["postgres<br/>(Postgres 16 container)<br/>localhost:5432"]
     API["api<br/>(uv run uvicorn)<br/>localhost:8000"]
-    Web["web<br/>(npm run dev)<br/>localhost:3000"]
-    Dashboard["Aspire Dashboard<br/>https://localhost:17000"]
+    Web["web<br/>(next dev)<br/>localhost:3000"]
+    Dashboard["Aspire Dashboard<br/>https://bryggeriet.dev.localhost:17000"]
 
     AppHost -->|spawns| Postgres
     AppHost -->|spawns| API
@@ -41,7 +41,7 @@ graph TB
     API -.->|API_INTERNAL_URL<br/>http://localhost:8000| Web
 ```
 
-Solid arrows are process supervision relationships; dotted arrows are environment-variable injections established at AppHost build time.
+Solid arrows are process-supervision relationships; dotted arrows are environment-variable injections established at AppHost build time.
 
 ---
 
@@ -51,40 +51,42 @@ Solid arrows are process supervision relationships; dotted arrows are environmen
 
 | Property | Value |
 |---|---|
-| Aspire resource type | `AddPostgres("postgres")` |
-| Image | `postgres:16` (pinned via `WithImage("postgres", "16")`) |
-| Host port | `5432` |
-| Working directory | n/a (container) |
-| Environment injections | `POSTGRES_USER=bryggeriet`, `POSTGRES_PASSWORD=bryggeriet`, `POSTGRES_DB=bryggeriet` (set via `WithEnvironment`) |
+| Aspire resource type | `AddPostgres("postgres", password: postgresPassword)` |
+| Image tag | `postgres:16` (via `WithImageTag("16")`) |
+| Host port | `5432` (via `WithHostPort(5432)`) |
+| User | `postgres` (Aspire default) |
+| Password | pinned via `builder.AddParameter("postgres-password", "bryggeriet", secret: true)` |
 | Persistence | `WithDataVolume()` — named Docker volume retained across `dotnet run` invocations |
-| Sidecar | `WithPgAdmin()` — pgAdmin UI surfaced via the Aspire dashboard |
-| Logical database | `postgres.AddDatabase("bryggeriet")` → injected as `ConnectionStrings__bryggeriet` on referencing services |
+| Logical database | `postgres.AddDatabase("bryggeriet")` |
 
-Credentials are intentionally trivial and committed to `Program.cs`; this container is bound to localhost and the values are never used anywhere real.
+The password is pinned via a named Aspire parameter so the API can use a predictable asyncpg URL. The container only listens on localhost; the credentials are dev-only.
 
 ### `api`
 
 | Property | Value |
 |---|---|
-| Aspire resource type | `AddExecutable(...)` |
-| Command | `uv run uvicorn bryggeriet_api.main:app --reload --port 8000` |
+| Aspire resource type | `AddUvicornApp("api", "../api", "bryggeriet_api.main:app")` |
+| Package manager | `.WithUv()` — Aspire launches the app via `uv run uvicorn ...` |
+| HTTPS cert | `.WithoutHttpsCertificate()` — the Python process is HTTP-only on localhost |
 | Working directory | `../api` (relative to `apps/apphost/`) |
-| Host port | `8000` (via `WithHttpEndpoint(port: 8000, name: "http")`) |
-| Database reference | `WithReference(db)` — Aspire injects `ConnectionStrings__bryggeriet` (ADO-style) |
-| Explicit env injection | `BRYGGERIET_DATABASE_URL=postgresql+asyncpg://bryggeriet:bryggeriet@localhost:5432/bryggeriet` |
-| Hot reload | uvicorn `--reload` watches `apps/api/` and restarts on save |
+| Host port | `8000` (via `WithHttpEndpoint(port: 8000)`) |
+| Health check | `.WithHttpHealthCheck("/healthz")` — Aspire polls and surfaces status on the dashboard |
+| Ordering | `.WaitFor(db)` — Aspire blocks `api` startup until the database resource is healthy |
+| Explicit env injection | `BRYGGERIET_DATABASE_URL=postgresql+asyncpg://postgres:bryggeriet@localhost:5432/bryggeriet` |
+| Hot reload | `AddUvicornApp` runs uvicorn with reload semantics; file watching on `apps/api/` triggers restart |
 
-The API does not currently consume the Aspire-injected `ConnectionStrings__bryggeriet`; it reads `BRYGGERIET_DATABASE_URL` only. See *Connection string bridging* under Implementation Considerations.
+The asyncpg URL is a stable literal because the postgres password and host port are both pinned via `AddParameter` and `WithHostPort` respectively. No callback bridge needed.
 
 ### `web`
 
 | Property | Value |
 |---|---|
-| Aspire resource type | `AddNpmApp(name: "web", workingDirectory: "../web", scriptName: "dev")` |
-| Command | `npm run dev` (resolves to `next dev`) |
+| Aspire resource type | `AddNextJsApp("web", "../web")` |
+| Browser logs | `.WithBrowserLogs()` — pipes the dev server's browser console into the Aspire dashboard |
+| Package manager | npm (Aspire default for `AddNextJsApp`) |
 | Working directory | `../web` (relative to `apps/apphost/`) |
-| Host port | `3000` (via `WithHttpEndpoint(port: 3000, env: "PORT")`) |
-| API reference | `WithReference(api)` |
+| Host port | `3000` (via `WithHttpEndpoint(port: 3000)`) |
+| API reference | `.WithReference(api)` |
 | Explicit env injection | `API_INTERNAL_URL=<api.GetEndpoint("http")>` — typically `http://localhost:8000` |
 | Hot reload | Next.js dev server watches `apps/web/` and HMRs on save |
 
@@ -99,27 +101,26 @@ sequenceDiagram
     participant Dev as Developer
     participant AppHost as Aspire AppHost
     participant PG as postgres
-    participant PGA as pgAdmin
     participant API as api (uvicorn)
     participant Web as web (next dev)
     participant Dash as Dashboard
 
     Dev->>AppHost: dotnet run
-    AppHost->>Dash: bind https://localhost:17000
-    AppHost->>PG: docker run postgres:16 (with data volume)
+    AppHost->>Dash: bind https://bryggeriet.dev.localhost:17000
+    AppHost->>PG: docker run postgres:16 (with data volume, password param)
     PG-->>AppHost: container healthy
-    AppHost->>PGA: docker run pgadmin (sidecar)
-    AppHost->>API: spawn `uv run uvicorn ... --port 8000` (cwd=../api)
+    AppHost->>API: spawn `uv run uvicorn bryggeriet_api.main:app` (cwd=../api)
     Note over API: env: BRYGGERIET_DATABASE_URL,<br/>ConnectionStrings__bryggeriet
+    API->>API: poll /healthz until 200
     API-->>AppHost: HTTP listener on :8000
-    AppHost->>Web: spawn `npm run dev` (cwd=../web)
-    Note over Web: env: API_INTERNAL_URL=http://localhost:8000,<br/>PORT=3000
+    AppHost->>Web: spawn `next dev` via AddNextJsApp (cwd=../web)
+    Note over Web: env: API_INTERNAL_URL=http://localhost:8000
     Web-->>AppHost: HTTP listener on :3000
     AppHost-->>Dev: dashboard URL printed
-    Dev->>Dash: open https://localhost:17000
+    Dev->>Dash: open https://bryggeriet.dev.localhost:17000
 ```
 
-Aspire does not currently impose a strict ordering between `api` and `web` — both start in parallel after Postgres is healthy. `web`'s server-side fetches tolerate `api` not being ready yet (Next.js dev pages requesting the API surface a normal connection-refused error in the dashboard's log pane, and a save-triggered HMR retries on the next request).
+`.WaitFor(db)` orders the api after the database; the web starts in parallel with the api but tolerates the api not yet being ready (a save-triggered HMR retries on the next request, and the dashboard shows the connection-refused error in the meantime).
 
 ---
 
@@ -127,11 +128,17 @@ Aspire does not currently impose a strict ordering between `api` and `web` — b
 
 ### Dashboard URL
 
-`https://localhost:17000` — every resource appears as a row with status, log tail, endpoint URLs, and an environment-variables panel. The dashboard's TLS cert is the Aspire dev cert; `dotnet dev-certs https --trust` once per machine clears the browser warning.
+`https://bryggeriet.dev.localhost:17000` — the `*.dev.localhost` TLD resolves to `127.0.0.1` so cookies, CORS, and host headers behave as they would for a real subdomain in production. Every resource appears as a row with status, log tail, endpoint URLs, environment-variable panel, and (for the api) the live `/healthz` status. Run `dotnet dev-certs https --trust` once per machine to clear the browser cert warning.
 
-### pgAdmin URL
+### Postgres UI
 
-pgAdmin is registered as a sidecar resource by `WithPgAdmin()` and appears in the Aspire dashboard with its own endpoint link. Open it from the dashboard rather than memorising the port; Aspire chooses the host port and may renumber across versions.
+pgAdmin is **not** wired up by default. The Aspire dashboard provides a resource-inspection view for the Postgres container (rows: status, connection string, environment). For ad-hoc SQL, `psql` is on `PATH` via the Nix flake:
+
+```bash
+PGPASSWORD=bryggeriet psql -h localhost -p 5432 -U postgres -d bryggeriet
+```
+
+Add `.WithPgAdmin()` to the postgres resource in `AppHost.cs` if you want the pgAdmin UI as a sidecar.
 
 ### Data persistence
 
@@ -147,24 +154,25 @@ docker volume rm <volume-name>          # remove it
 cd apps/apphost && dotnet run           # next startup recreates the volume empty
 ```
 
-Once Future Direction #3 (the `seed-data` resource) lands, a fresh volume will populate with fixtures automatically.
+Once Future Direction #2 (the `seed-data` resource) lands, a fresh volume will populate with fixtures automatically.
 
 ### Hot reload
 
 Two independent watchers run simultaneously:
 
-- **API:** uvicorn `--reload` watches `apps/api/` and restarts the Python process on file save. Aspire is not involved.
-- **Web:** Next.js's dev server HMRs `apps/web/` on save. Aspire is not involved.
-- **AppHost:** editing `apps/apphost/Program.cs` restarts the corresponding Aspire resource on the next `dotnet run`. There is no `dotnet watch` story here — re-run `dotnet run` manually after editing `Program.cs`.
+- **API:** uvicorn (launched by `AddUvicornApp`) watches `apps/api/` and restarts the Python process on file save.
+- **Web:** Next.js's dev server HMRs `apps/web/` on save.
+- **AppHost:** editing `apps/apphost/AppHost.cs` requires re-running `dotnet run`. There is no `dotnet watch` story for the AppHost itself.
 
-### `TODO` items in `Program.cs`
+### Preview-marked APIs
 
-Four inline `TODO verify against Aspire 9.x docs` comments mark places where the Aspire 9 preview API shifted across releases and the current code is pinned to a working shape that should be reconfirmed against the released 9.x docs:
+Three Aspire 13 features used here are preview-marked and silenced via `<NoWarn>` in the csproj:
 
-1. **Postgres `WithEnvironment` vs. `WithPassword`/`WithUserName`.** We set credentials via `WithEnvironment`. Some 9.x versions expose typed overloads that also flow into the Aspire-generated connection string — prefer those once confirmed.
-2. **`AddExecutable` signature.** Confirmed in 9 preview docs as `(name, command, workingDirectory, params args)`. Reconfirm against the released 9.x reference.
-3. **Async environment callback for the database URL bridge.** The current `BRYGGERIET_DATABASE_URL` is a hardcoded literal. The intended shape is an `EnvironmentCallbackContext` callback that resolves `db.Resource.ConnectionStringExpression.GetValueAsync` and rewrites the ADO pairs into a `postgresql+asyncpg://...` URL — pinned awaiting confirmed API.
-4. **`WithHttpEndpoint(port, env: "PORT")` for npm apps.** Some 9.x previews renamed `env:` to `targetPort:` plus a separate `WithEnvironment("PORT", "3000")`. If `env:` ever stops compiling, swap to the two-call form.
+- `ASPIRECERTIFICATES001` — `.WithoutHttpsCertificate()` (the Python app does not ship an HTTPS cert; Aspire surfaces this as a preview-only acknowledgement)
+- `ASPIREJAVASCRIPT001` — `AddNextJsApp(...)` (the JavaScript hosting integration is preview)
+- `ASPIREBROWSERLOGS001` — `.WithBrowserLogs()` (the browser-log pipe is preview)
+
+These are stable in everyday use; the suppression sits in `<NoWarn>` rather than per-call pragma so the AppHost remains scannable.
 
 ---
 
@@ -172,22 +180,18 @@ Four inline `TODO verify against Aspire 9.x docs` comments mark places where the
 
 ### Connection string bridging
 
-Aspire's `WithReference(db)` injects `ConnectionStrings__bryggeriet` as ADO.NET-style key=value pairs (`Host=localhost;Port=5432;Username=bryggeriet;Password=bryggeriet;Database=bryggeriet`). SQLAlchemy's asyncpg driver does not parse this format — it requires a URL (`postgresql+asyncpg://user:pass@host:port/db`).
+Aspire's `WithReference(db)` (used elsewhere in similar AppHosts) injects `ConnectionStrings__bryggeriet` as ADO.NET-style key=value pairs. SQLAlchemy's asyncpg driver does not parse that format. We sidestep the bridge entirely by pinning the postgres password via `AddParameter("postgres-password", "bryggeriet", secret: true)` and the host port via `WithHostPort(5432)`. The resulting asyncpg URL — `postgresql+asyncpg://postgres:bryggeriet@localhost:5432/bryggeriet` — is a stable literal in `AppHost.cs`. There is one source of truth (the parameter value) and one consumer (the env injection on `api`).
 
-The current workaround sets `BRYGGERIET_DATABASE_URL` as a literal string in `Program.cs` that mirrors the credentials passed to the Postgres container. This is correct end-to-end on localhost but duplicates the source of truth: changing the password in `WithEnvironment("POSTGRES_PASSWORD", ...)` without also updating the literal silently breaks the API.
-
-The planned fix is a callback-based environment injection:
+If the password ever needs rotation or the URL needs to differ from the literal (e.g. running multiple Bryggeriets side-by-side), swap the literal for an Aspire reference expression that interpolates the parameter:
 
 ```csharp
-.WithEnvironment(async ctx =>
-{
-    var cs = await db.Resource.ConnectionStringExpression
-        .GetValueAsync(ctx.CancellationToken);
-    ctx.EnvironmentVariables["BRYGGERIET_DATABASE_URL"] = ToAsyncpgUrl(cs);
-})
+.WithEnvironment(
+    "BRYGGERIET_DATABASE_URL",
+    ReferenceExpression.Create(
+        $"postgresql+asyncpg://postgres:{postgresPassword}@localhost:{postgresPort}/bryggeriet"))
 ```
 
-where `ToAsyncpgUrl` parses the ADO pairs and emits the SQLAlchemy URL. The exact callback overload is one of the four flagged `TODO` items — Aspire 9 previews varied the signature, so the shape is pinned until verified.
+For v1 the literal is fine and is more scannable.
 
 ### No OTel collector
 
@@ -200,11 +204,11 @@ The Nix dev shell ([ADR 0006](../adr/0006-dependency-management.md)) provisions 
 ```bash
 direnv allow            # one-time, on first cd into the repo
 cd apps/apphost
-dotnet run              # full stack up, dashboard at https://localhost:17000
+dotnet run              # full stack up, dashboard at https://bryggeriet.dev.localhost:17000
 ```
 
-No `pip install`, no `npm install` invoked by hand, no `psql` to provision a database. `uv run` populates the API venv on first use, `npm run dev` triggers `next` to set itself up, and Aspire pulls the Postgres image on first run. Subsequent runs are immediate.
+No `pip install`, no `npm install` invoked by hand, no `psql` to provision a database. `uv run` populates the API venv on first use, `next dev` triggers Next.js to set itself up, and Aspire pulls the Postgres image on first run. Subsequent runs are immediate.
 
 ### .NET SDK as a hard dependency
 
-The AppHost requires the .NET 9 SDK at runtime. The Nix flake handles this transparently, but contributors outside the flake (or running on a machine where `nix develop` is not active) will see a `dotnet: command not found`. The README at `apps/apphost/README.md` lists the prerequisites explicitly so the failure mode is obvious.
+The AppHost requires the **.NET 10 SDK** at runtime (Aspire 13 targets `net10.0`). The Nix flake handles this transparently via `pkgs.dotnet-sdk_10`, but contributors outside the flake (or running on a machine where `nix develop` is not active) will see `dotnet: command not found` or a runtime mismatch. The README at `apps/apphost/README.md` lists the prerequisites explicitly so the failure mode is obvious.

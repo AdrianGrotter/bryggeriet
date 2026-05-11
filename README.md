@@ -4,7 +4,7 @@ Bryggeriet — manage homebrews and the friends who make them.
 
 ## Stack
 
-Python 3.13 / FastAPI · Next.js · PostgreSQL · .NET Aspire (local) · Nix · Vercel
+Python 3.13 / FastAPI · Next.js · PostgreSQL · .NET Aspire 13 (local) · Nix · Vercel
 
 ## Local development
 
@@ -12,7 +12,7 @@ Python 3.13 / FastAPI · Next.js · PostgreSQL · .NET Aspire (local) · Nix · 
 
 - [`nix-direnv`](https://github.com/nix-community/nix-direnv) — loads the toolchain from `flake.nix` on `cd`.
 - Docker (or Podman) — Aspire spins up the Postgres container.
-- .NET SDK 9 or newer — runs the Aspire app host.
+- .NET SDK 10 — Aspire 13 targets `net10.0`. (`pkgs.dotnet-sdk_10` is provided by the Nix flake.)
 
 ### Steps
 
@@ -21,7 +21,7 @@ direnv allow                  # one-time, loads the Nix flake
 cd apps/apphost && dotnet run # boots api, web, and Postgres together
 ```
 
-Aspire prints a dashboard URL on startup (usually `https://localhost:17000` or similar). From there:
+Aspire prints a dashboard URL on startup — `https://bryggeriet.dev.localhost:17000`. From there:
 
 - **API** — http://localhost:8000 (FastAPI, OpenAPI at `/docs`)
 - **Web** — http://localhost:3000 (Next.js)

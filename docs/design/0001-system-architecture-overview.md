@@ -159,7 +159,7 @@ The Aspire dashboard runs alongside on its own port and exposes per-service logs
 - **shadcn/ui**: component baseline.
 - **lucide-react**: icons.
 - **PostgreSQL 16**: database, identical major version locally and in production.
-- **.NET Aspire 9**: local orchestration (AppHost only).
+- **.NET Aspire 13.3** (targets .NET 10): local orchestration (AppHost only).
 - **uv** (latest): Python dependency manager.
 - **Nix flake**: dev shell pinning uv, Node, .NET SDK, and psql.
 

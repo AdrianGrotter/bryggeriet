@@ -3,7 +3,7 @@
 # Provides a reproducible dev shell for the Bryggeriet full-stack brewing-management app:
 #   - Python 3.13 + uv (FastAPI backend)
 #   - Node 22 LTS + corepack (Next.js frontend; pnpm/yarn via corepack)
-#   - .NET SDK (Aspire AppHost for local orchestration)
+#   - .NET SDK 10 (Aspire 13 AppHost for local orchestration)
 #   - PostgreSQL 16 client tooling (psql, pg_dump); server runs via Aspire/Docker
 #   - Vercel CLI (deploy target), Bruno CLI (API testing), gh, jq, git, direnv
 #
@@ -33,9 +33,11 @@
           config.allowUnfree = true;
         };
 
-        # .NET SDK: prefer dotnet-sdk_9 (Aspire-compatible). If nixos-25.05 ships
-        # dotnet-sdk_10 by the time you read this, swap to `pkgs.dotnet-sdk_10`.
-        dotnetSdk = pkgs.dotnet-sdk_9;
+        # .NET SDK 10 — required by Aspire 13 (the AppHost targets net10.0).
+        # If your nixpkgs channel hasn't picked up dotnet-sdk_10 yet, fall back
+        # to `pkgs.dotnet-sdk_9` and the AppHost csproj will need a TargetFramework
+        # bump as a temporary workaround.
+        dotnetSdk = pkgs.dotnet-sdk_10;
 
         # vercel-cli: present in nixpkgs as `nodePackages.vercel` (or `pkgs.vercel`
         # in newer channels). If neither resolves on your system, drop this entry
