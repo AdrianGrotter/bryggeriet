@@ -42,7 +42,7 @@ Build Bryggeriet as a three-app monorepo, deploy it all on Vercel, and use .NET 
 ### 1. Three-app monorepo
 
 - `apps/api/` — FastAPI backend, deployed as a Vercel Python serverless project.
-- `apps/web/` — Next.js 15 App Router frontend, deployed as a Vercel Next.js project.
+- `apps/web/` — Next.js 16 App Router frontend, deployed as a Vercel Next.js project.
 - `apps/apphost/` — .NET Aspire AppHost, local dev only (never deployed).
 
 ### 2. API layer
@@ -56,7 +56,7 @@ Build Bryggeriet as a three-app monorepo, deploy it all on Vercel, and use .NET 
 
 ### 3. Web layer
 
-- **Next.js 15+** App Router with **TypeScript** in strict mode.
+- **Next.js 16** (App Router) on **React 19** with **TypeScript 5.9** in strict mode.
 - **Tailwind v4** for styling.
 - **shadcn/ui** for the component baseline.
 - **lucide-react** for icons.

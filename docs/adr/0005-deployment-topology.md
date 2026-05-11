@@ -46,7 +46,7 @@ We deploy as **two Vercel projects plus one Vercel Postgres instance**, all in t
 {
   "functions": {
     "api/index.py": {
-      "runtime": "python3.12"
+      "runtime": "python3.13"
     }
   },
   "rewrites": [
@@ -55,7 +55,7 @@ We deploy as **two Vercel projects plus one Vercel Postgres instance**, all in t
 }
 ```
 
-Every request the api project receives lands on `apps/api/api/index.py`, which re-exports `app` from `bryggeriet_api.main`. Python 3.12 is the current Vercel maximum as of May 2026; bump to 3.13 when supported — single-line change.
+Every request the api project receives lands on `apps/api/api/index.py`, which re-exports `app` from `bryggeriet_api.main`. The runtime is pinned to `python3.13`, matching the local dev shell. Vercel added 3.13 support in February 2026; 3.14 is also available if/when we choose to move forward again.
 
 ### Root no-op
 
@@ -106,9 +106,9 @@ Vercel's monorepo support is `Root Directory`-driven, and one project per Root D
 
 Cold starts of 1–3s on rarely-hit endpoints are acceptable for our traffic profile. The trade-off is no in-process state — sessions live in the database ([ADR 0003](0003-authentication-sessions.md)), and there is no in-memory cache, no background worker, and no websocket. The 10s hobby-tier execution limit is well within CRUD response times. If either constraint stops holding, we move the api to Fly.io and the rest of the stack is unchanged.
 
-### Why pin the Python runtime to 3.12 when the dev shell pins 3.13?
+### Why match the Vercel Python runtime exactly to the dev shell?
 
-Vercel's latest supported Python runtime as of May 2026 is 3.12. The application code is 3.12-compatible (no 3.13-only features are used). When Vercel adds 3.13 support, `apps/api/vercel.json` flips a single string and the dev/runtime versions match again.
+Vercel added Python 3.13 support in February 2026, so the dev shell (`pkgs.python313`) and the deployed runtime (`apps/api/vercel.json` → `python3.13`) line up. If we ever want to ride the bleeding edge, Vercel also supports `python3.14` — a one-line flip in `apps/api/vercel.json`. Matching versions across dev and prod means no "works on 3.13 but fails on 3.12" surprises at deploy time.
 
 ### Why manual Alembic migrations for v1?
 

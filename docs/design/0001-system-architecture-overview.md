@@ -26,7 +26,7 @@ This spec covers the cross-cutting architecture of Bryggeriet: the monorepo layo
 bryggeriet/
 ├── apps/
 │   ├── api/             # FastAPI + SQLAlchemy + Alembic; Vercel Python serverless target
-│   ├── web/             # Next.js 15 App Router; Vercel Next.js target
+│   ├── web/             # Next.js 16 App Router (React 19); Vercel Next.js target
 │   └── apphost/         # .NET Aspire AppHost; local dev only
 ├── bruno/               # Bruno API test collection (manual exploration)
 ├── docs/
@@ -153,9 +153,9 @@ The Aspire dashboard runs alongside on its own port and exposes per-service logs
 - **Alembic** (v1.13+): schema migrations.
 - **Pydantic v2** with **pydantic-settings**: request/response models and environment-driven config.
 - **argon2-cffi** (v23+): Argon2id password hashing.
-- **Next.js 15+** App Router: web framework.
-- **TypeScript 5+** in strict mode: web implementation language.
-- **Tailwind CSS v4**: styling.
+- **Next.js 16.2** App Router on **React 19.2**: web framework.
+- **TypeScript 5.9** in strict mode: web implementation language.
+- **Tailwind CSS v4.2**: styling.
 - **shadcn/ui**: component baseline.
 - **lucide-react**: icons.
 - **PostgreSQL 16**: database, identical major version locally and in production.

@@ -1,6 +1,6 @@
 # @bryggeriet/web
 
-Next.js 15 frontend for **Bryggeriet** — a friends-only brewing management app.
+Next.js 16 + React 19 frontend for **Bryggeriet** — a friends-only brewing management app.
 
 ## Prerequisites
 

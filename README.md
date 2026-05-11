@@ -52,7 +52,7 @@ Bryggeriet ships as **two Vercel projects** sharing this repo:
 | `bryggeriet-web`  | `apps/web`     | Next.js   | Primary domain                |
 | `bryggeriet-api`  | `apps/api`     | Other     | Python serverless functions   |
 
-The Python runtime on Vercel currently caps at **python3.12**, so production runs the API on 3.12 even though local development uses 3.13. Bump `apps/api/vercel.json` to `python3.13` once Vercel ships support.
+The Python runtime is pinned to **python3.13** in `apps/api/vercel.json`, matching the local dev shell.
 
 ### Environment variables (both projects unless noted)
 
