@@ -29,19 +29,23 @@ graph TB
     AppHost["Bryggeriet.AppHost<br/>(aspire run · net10.0)"]
     Postgres["postgres<br/>(Postgres 16 container)<br/>localhost:5432"]
     Migrate["migrate<br/>(uv run alembic upgrade head)<br/>one-shot"]
+    Seed["seed<br/>(uv run python -m bryggeriet_api.seed)<br/>one-shot, idempotent"]
     API["api<br/>(uv run uvicorn)<br/>localhost:8000"]
     Web["web<br/>(next dev)<br/>localhost:3000"]
     Dashboard["Aspire Dashboard<br/>https://bryggeriet.dev.localhost:17000"]
 
     AppHost -->|spawns| Postgres
     AppHost -->|spawns| Migrate
+    AppHost -->|spawns| Seed
     AppHost -->|spawns| API
     AppHost -->|spawns| Web
     AppHost -->|hosts| Dashboard
 
     Postgres -.->|waits-healthy| Migrate
-    Migrate -.->|waits-completion| API
+    Migrate -.->|waits-completion| Seed
+    Seed -.->|waits-completion| API
     Postgres -.->|BRYGGERIET_DATABASE_URL| Migrate
+    Postgres -.->|BRYGGERIET_DATABASE_URL| Seed
     Postgres -.->|BRYGGERIET_DATABASE_URL| API
     API -.->|API_INTERNAL_URL<br/>http://localhost:8000| Web
 ```
@@ -76,7 +80,20 @@ The password is pinned via a named Aspire parameter so the API can use a predict
 | Explicit env injection | `BRYGGERIET_DATABASE_URL=postgresql+asyncpg://postgres:bryggeriet@localhost:5432/bryggeriet` |
 | Lifetime | one-shot — exits with code 0 once `alembic upgrade head` finishes; a no-op when the database is already at head |
 
-The api `.WaitForCompletion(migrate)`s on this resource, so requests never hit an unmigrated schema. Logs from each migration run surface in the Aspire dashboard's "migrate" pane.
+The api `.WaitForCompletion(migrate)`s on this resource (transitively, via `seed`), so requests never hit an unmigrated schema. Logs from each migration run surface in the Aspire dashboard's "migrate" pane.
+
+### `seed`
+
+| Property | Value |
+|---|---|
+| Aspire resource type | `AddExecutable("seed", "uv", "../api", "run", "python", "-m", "bryggeriet_api.seed")` |
+| Working directory | `../api` (relative to `apps/apphost/`) |
+| Ordering | `.WaitForCompletion(migrate)` — runs after schema is current |
+| Explicit env injection | `BRYGGERIET_DATABASE_URL=postgresql+asyncpg://postgres:bryggeriet@localhost:5432/bryggeriet` |
+| Lifetime | one-shot — exits 0 after inserting fixtures, or immediately if the marker user already exists |
+| Idempotency | checks for `adrian@bryggeriet.local` and skips when present |
+
+Inserts two users (`adrian@bryggeriet.local`, `sven@bryggeriet.local`, both with password `bryggeriet`), two recipes (House IPA owned by adrian, Belgian Saison owned by sven, both with full nested children), and one in-progress brew (`fermenting` status) on the IPA with three log events. The seed script lives at `apps/api/bryggeriet_api/seed.py`; production AppHosts never include this resource.
 
 ### `api`
 
@@ -88,7 +105,7 @@ The api `.WaitForCompletion(migrate)`s on this resource, so requests never hit a
 | Working directory | `../api` (relative to `apps/apphost/`) |
 | Host port | `8000` (via `WithHttpEndpoint(port: 8000)`) |
 | Health check | `.WithHttpHealthCheck("/healthz")` — Aspire polls and surfaces status on the dashboard |
-| Ordering | `.WaitForCompletion(migrate)` — Aspire blocks `api` startup until Alembic has applied all pending migrations |
+| Ordering | `.WaitForCompletion(seed)` — Aspire blocks `api` startup until migrations have applied *and* dev fixtures have loaded (transitive via `seed → migrate`) |
 | Explicit env injection | `BRYGGERIET_DATABASE_URL=postgresql+asyncpg://postgres:bryggeriet@localhost:5432/bryggeriet` |
 | Hot reload | `AddUvicornApp` runs uvicorn with reload semantics; file watching on `apps/api/` triggers restart |
 
@@ -119,6 +136,7 @@ sequenceDiagram
     participant AppHost as Aspire AppHost
     participant PG as postgres
     participant Mig as migrate (one-shot)
+    participant Seed as seed (one-shot, idempotent)
     participant API as api (uvicorn)
     participant Web as web (next dev)
     participant Dash as Dashboard
@@ -130,6 +148,9 @@ sequenceDiagram
     AppHost->>Mig: spawn `uv run alembic upgrade head` (cwd=../api)
     Note over Mig: env: BRYGGERIET_DATABASE_URL
     Mig-->>AppHost: exit 0 (schema at head)
+    AppHost->>Seed: spawn `uv run python -m bryggeriet_api.seed` (cwd=../api)
+    Note over Seed: env: BRYGGERIET_DATABASE_URL<br/>(checks marker user → no-op or insert)
+    Seed-->>AppHost: exit 0 (fixtures present)
     AppHost->>API: spawn `uv run uvicorn bryggeriet_api.main:app` (cwd=../api)
     Note over API: env: BRYGGERIET_DATABASE_URL,<br/>ConnectionStrings__bryggeriet
     API->>API: poll /healthz until 200
@@ -141,7 +162,7 @@ sequenceDiagram
     Dev->>Dash: open https://bryggeriet.dev.localhost:17000
 ```
 
-`.WaitFor(db)` orders `migrate` after the database; `.WaitForCompletion(migrate)` orders the api after migrations have applied. The web starts in parallel with the api and tolerates the api not yet being ready (a save-triggered HMR retries on the next request, and the dashboard shows the connection-refused error in the meantime).
+`.WaitFor(db)` orders `migrate` after the database; `.WaitForCompletion(migrate)` orders `seed` after migrations apply; `.WaitForCompletion(seed)` orders the api after fixtures load. The web starts in parallel with the api and tolerates the api not yet being ready (a save-triggered HMR retries on the next request, and the dashboard shows the connection-refused error in the meantime).
 
 ---
 
@@ -172,10 +193,11 @@ To start from an empty database:
 ```bash
 docker volume ls | grep bryggeriet     # find the volume name
 docker volume rm <volume-name>          # remove it
-cd apps/apphost && dotnet run           # next startup recreates the volume empty
+aspire run --project apps/apphost      # next startup recreates the volume,
+                                       # re-runs migrate, and re-seeds fixtures
 ```
 
-Once Future Direction #2 (the `seed-data` resource) lands, a fresh volume will populate with fixtures automatically.
+The `seed` resource is idempotent (it checks for a marker user and exits 0 on subsequent runs), so this gives you a clean slate without needing to touch the AppHost.
 
 ### Hot reload
 

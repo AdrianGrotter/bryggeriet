@@ -43,13 +43,23 @@ var migrate = builder
     .WaitFor(db)
     .WithEnvironment("BRYGGERIET_DATABASE_URL", databaseUrl);
 
+// One-shot dev fixture loader. Inserts two users, two recipes, and a brew
+// with three events so a fresh `docker volume rm` + `aspire run` lands you
+// in a usable UI instead of empty list pages. Idempotent (the script
+// checks for a marker user before doing anything), so subsequent runs are
+// effectively free.
+var seed = builder
+    .AddExecutable("seed", "uv", "../api", "run", "python", "-m", "bryggeriet_api.seed")
+    .WaitForCompletion(migrate)
+    .WithEnvironment("BRYGGERIET_DATABASE_URL", databaseUrl);
+
 var api = builder
     .AddUvicornApp("api", "../api", "bryggeriet_api.main:app")
     .WithUv()
     .WithoutHttpsCertificate()
     .WithHttpEndpoint(port: apiPort)
     .WithHttpHealthCheck("/healthz")
-    .WaitForCompletion(migrate)
+    .WaitForCompletion(seed)
     .WithEnvironment("BRYGGERIET_DATABASE_URL", databaseUrl);
 
 builder

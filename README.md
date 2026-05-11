@@ -28,6 +28,15 @@ Aspire prints a dashboard URL on startup — `https://bryggeriet.dev.localhost:1
 - **Web** — http://localhost:3000 (Next.js)
 - **Postgres** — exposed on the port Aspire picks; see the dashboard
 
+### Seed accounts
+
+A `seed` Aspire resource loads fixtures on first run (idempotent on subsequent runs). Log in with either:
+
+- `adrian@bryggeriet.local` / `bryggeriet`
+- `sven@bryggeriet.local` / `bryggeriet`
+
+You'll see a House IPA recipe, a Belgian Saison recipe, and a fermenting brew with a few log events. To start over from an empty database, `docker volume rm` the bryggeriet volume and re-run `aspire run` — the seed will repopulate.
+
 ## Repo layout
 
 ```
