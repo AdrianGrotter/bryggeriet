@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Bryggeriet AppHost — local-development orchestrator only.
+    Production deploys to Vercel; this project is never shipped.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsAspireHost>true</IsAspireHost>
+    <UserSecretsId>bryggeriet-apphost-dev</UserSecretsId>
+    <RootNamespace>Bryggeriet.AppHost</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Core Aspire AppHost SDK. Pin to a stable 9.x range; let NuGet resolve patch. -->
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="9.0.0" />
+
+    <!-- Postgres integration: AddPostgres(), WithDataVolume(), WithPgAdmin(), AddDatabase(). -->
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="9.0.0" />
+
+    <!--
+      Node.js integration: provides AddNpmApp() so we can launch `npm run dev` for Next.js
+      with proper Aspire lifecycle, logs, and endpoint plumbing.
+    -->
+    <PackageReference Include="Aspire.Hosting.NodeJs" Version="9.0.0" />
+
+    <!--
+      Python integration: Aspire ships Aspire.Hosting.Python with AddPythonApp(), but it
+      assumes a venv layout and `python -m`. We use `uv run uvicorn ...` instead, which
+      AddExecutable handles cleanly, so we intentionally do NOT take this package as a
+      dependency. (TODO verify: if Aspire 9.x adds a uv-aware overload later, switch.)
+    -->
+  </ItemGroup>
+
+</Project>
