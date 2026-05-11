@@ -30,21 +30,24 @@ We use **.NET Aspire 13** as the local-development orchestrator. The AppHost pro
 
 ### Service graph
 
-`AppHost.cs` declares three resources:
+`AppHost.cs` declares four resources:
 
 1. **`postgres`** — `AddPostgres("postgres", password: postgresPassword).WithImageTag("16").WithHostPort(5432).WithDataVolume()`. The password is pinned via `builder.AddParameter("postgres-password", "bryggeriet", secret: true)` so the API can use a stable asyncpg URL. The container only listens on localhost; the credentials are dev-only. A logical database resource `bryggeriet` is added via `postgres.AddDatabase("bryggeriet")`.
 
-2. **`api`** — `AddUvicornApp("api", "../api", "bryggeriet_api.main:app").WithUv().WithoutHttpsCertificate()`. Bound to an HTTP endpoint on port 8000 and a `/healthz` health check. `.WaitFor(db)` blocks startup until the database is healthy. `BRYGGERIET_DATABASE_URL` is injected as the literal `postgresql+asyncpg://postgres:bryggeriet@localhost:5432/bryggeriet` (stable because both ends — the password parameter and the host port — are themselves pinned).
+2. **`migrate`** — `AddExecutable("migrate", "uv", "../api", "run", "alembic", "upgrade", "head")` with `.WaitFor(db)` and the `BRYGGERIET_DATABASE_URL` env injected. One-shot resource that exits 0 once the schema is current; a no-op on subsequent runs when the migrations table is already at head.
 
-3. **`web`** — `AddNextJsApp("web", "../web").WithBrowserLogs()`. Bound to `.WithReference(api)` and `.WithEnvironment("API_INTERNAL_URL", api.GetEndpoint("http"))`. HTTP endpoint published on port 3000. `WithBrowserLogs()` pipes the dev server's browser-console output into the Aspire dashboard so client-side errors are visible alongside server logs.
+3. **`api`** — `AddUvicornApp("api", "../api", "bryggeriet_api.main:app").WithUv().WithoutHttpsCertificate()`. Bound to an HTTP endpoint on port 8000 and a `/healthz` health check. `.WaitForCompletion(migrate)` blocks startup until migrations have applied successfully — the api never serves traffic against an unmigrated schema. `BRYGGERIET_DATABASE_URL` is injected as the literal `postgresql+asyncpg://postgres:bryggeriet@localhost:5432/bryggeriet` (stable because both ends — the password parameter and the host port — are themselves pinned).
+
+4. **`web`** — `AddNextJsApp("web", "../web").WithBrowserLogs()`. Bound to `.WithReference(api)` and `.WithEnvironment("API_INTERNAL_URL", api.GetEndpoint("http"))`. HTTP endpoint published on port 3000. `WithBrowserLogs()` pipes the dev server's browser-console output into the Aspire dashboard so client-side errors are visible alongside server logs.
 
 The csproj suppresses three Aspire preview warnings via `<NoWarn>`: `ASPIRECERTIFICATES001` (no HTTPS cert on the Python app), `ASPIREJAVASCRIPT001` (`AddNextJsApp` is preview), `ASPIREBROWSERLOGS001` (`WithBrowserLogs` is preview).
 
 ### Entry point
 
 ```bash
-cd apps/apphost
-dotnet run
+aspire run --project apps/apphost
+# (or, equivalently)
+cd apps/apphost && dotnet run
 ```
 
 The Aspire dashboard opens at `https://bryggeriet.dev.localhost:17000`. The `*.dev.localhost` TLD resolves to `127.0.0.1` so cookies, CORS, and host headers behave the same as for a real subdomain in production. Every resource — postgres, api, web — appears in the dashboard with its own log stream, endpoint URLs, environment-variables panel, and health-check status.
@@ -119,7 +122,6 @@ Production is Vercel ([ADR 0005](0005-deployment-topology.md)). Vercel deploys t
 
 ## Future Directions
 
-1. **`migrate` resource for Alembic.** Add an Aspire resource that runs `uv run alembic upgrade head` against the running Postgres before the API starts (or as a one-shot sibling resource that the API `.WaitFor`s). Right now the dev runs migrations by hand.
-2. **`seed-data` resource.** A follow-on resource after `migrate` that inserts a small fixture set (one user, one recipe, one brew with a few events) so a fresh `docker volume rm` followed by `dotnet run` lands you in a usable state instead of an empty database.
-3. **Reference-expression URL builder.** Replace the literal `BRYGGERIET_DATABASE_URL` with `ReferenceExpression.Create($"postgresql+asyncpg://postgres:{postgresPassword}@localhost:{postgresPort}/bryggeriet")` so the parameter is the only source of truth. Trivial change; deferred only because the literal is more scannable for now.
-4. **Container-image building for prod, if we ever leave Vercel.** Aspire 13 can synthesize per-resource container manifests for Kubernetes deployment. Out of scope while [ADR 0005](0005-deployment-topology.md) holds, but the AppHost would be most of the way there.
+1. **`seed-data` resource.** A follow-on one-shot after `migrate` that inserts a small fixture set (one user, one recipe, one brew with a few events) so a fresh `docker volume rm` followed by `aspire run` lands you in a usable state instead of an empty database.
+2. **Reference-expression URL builder.** Replace the literal `BRYGGERIET_DATABASE_URL` with `ReferenceExpression.Create($"postgresql+asyncpg://postgres:{postgresPassword}@localhost:{postgresPort}/bryggeriet")` so the parameter is the only source of truth. Trivial change; deferred only because the literal is more scannable for now.
+3. **Container-image building for prod, if we ever leave Vercel.** Aspire 13 can synthesize per-resource container manifests for Kubernetes deployment. Out of scope while [ADR 0005](0005-deployment-topology.md) holds, but the AppHost would be most of the way there.

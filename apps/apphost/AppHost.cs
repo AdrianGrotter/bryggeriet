@@ -32,13 +32,24 @@ string databaseUrl =
     + postgresPort
     + "/bryggeriet";
 
+// One-shot Alembic migration runner. Starts after Postgres is healthy, runs
+// `uv run alembic upgrade head` to apply any pending migrations, and exits
+// with code 0 on success. The api then WaitsForCompletion on this resource
+// so it never starts against an unmigrated schema. `alembic upgrade head` is
+// a no-op when the database is already current, so this is cheap on
+// subsequent `aspire run` invocations.
+var migrate = builder
+    .AddExecutable("migrate", "uv", "../api", "run", "alembic", "upgrade", "head")
+    .WaitFor(db)
+    .WithEnvironment("BRYGGERIET_DATABASE_URL", databaseUrl);
+
 var api = builder
     .AddUvicornApp("api", "../api", "bryggeriet_api.main:app")
     .WithUv()
     .WithoutHttpsCertificate()
     .WithHttpEndpoint(port: apiPort)
     .WithHttpHealthCheck("/healthz")
-    .WaitFor(db)
+    .WaitForCompletion(migrate)
     .WithEnvironment("BRYGGERIET_DATABASE_URL", databaseUrl);
 
 builder

@@ -26,18 +26,23 @@ The AppHost is **local-only**. Production runs on Vercel — see [0005: Deployme
 
 ```mermaid
 graph TB
-    AppHost["Bryggeriet.AppHost<br/>(dotnet run · net10.0)"]
+    AppHost["Bryggeriet.AppHost<br/>(aspire run · net10.0)"]
     Postgres["postgres<br/>(Postgres 16 container)<br/>localhost:5432"]
+    Migrate["migrate<br/>(uv run alembic upgrade head)<br/>one-shot"]
     API["api<br/>(uv run uvicorn)<br/>localhost:8000"]
     Web["web<br/>(next dev)<br/>localhost:3000"]
     Dashboard["Aspire Dashboard<br/>https://bryggeriet.dev.localhost:17000"]
 
     AppHost -->|spawns| Postgres
+    AppHost -->|spawns| Migrate
     AppHost -->|spawns| API
     AppHost -->|spawns| Web
     AppHost -->|hosts| Dashboard
 
-    Postgres -.->|BRYGGERIET_DATABASE_URL<br/>postgresql+asyncpg://...| API
+    Postgres -.->|waits-healthy| Migrate
+    Migrate -.->|waits-completion| API
+    Postgres -.->|BRYGGERIET_DATABASE_URL| Migrate
+    Postgres -.->|BRYGGERIET_DATABASE_URL| API
     API -.->|API_INTERNAL_URL<br/>http://localhost:8000| Web
 ```
 
@@ -61,6 +66,18 @@ Solid arrows are process-supervision relationships; dotted arrows are environmen
 
 The password is pinned via a named Aspire parameter so the API can use a predictable asyncpg URL. The container only listens on localhost; the credentials are dev-only.
 
+### `migrate`
+
+| Property | Value |
+|---|---|
+| Aspire resource type | `AddExecutable("migrate", "uv", "../api", "run", "alembic", "upgrade", "head")` |
+| Working directory | `../api` (relative to `apps/apphost/`) |
+| Ordering | `.WaitFor(db)` — Aspire blocks `migrate` startup until the database resource is healthy |
+| Explicit env injection | `BRYGGERIET_DATABASE_URL=postgresql+asyncpg://postgres:bryggeriet@localhost:5432/bryggeriet` |
+| Lifetime | one-shot — exits with code 0 once `alembic upgrade head` finishes; a no-op when the database is already at head |
+
+The api `.WaitForCompletion(migrate)`s on this resource, so requests never hit an unmigrated schema. Logs from each migration run surface in the Aspire dashboard's "migrate" pane.
+
 ### `api`
 
 | Property | Value |
@@ -71,7 +88,7 @@ The password is pinned via a named Aspire parameter so the API can use a predict
 | Working directory | `../api` (relative to `apps/apphost/`) |
 | Host port | `8000` (via `WithHttpEndpoint(port: 8000)`) |
 | Health check | `.WithHttpHealthCheck("/healthz")` — Aspire polls and surfaces status on the dashboard |
-| Ordering | `.WaitFor(db)` — Aspire blocks `api` startup until the database resource is healthy |
+| Ordering | `.WaitForCompletion(migrate)` — Aspire blocks `api` startup until Alembic has applied all pending migrations |
 | Explicit env injection | `BRYGGERIET_DATABASE_URL=postgresql+asyncpg://postgres:bryggeriet@localhost:5432/bryggeriet` |
 | Hot reload | `AddUvicornApp` runs uvicorn with reload semantics; file watching on `apps/api/` triggers restart |
 
@@ -101,14 +118,18 @@ sequenceDiagram
     participant Dev as Developer
     participant AppHost as Aspire AppHost
     participant PG as postgres
+    participant Mig as migrate (one-shot)
     participant API as api (uvicorn)
     participant Web as web (next dev)
     participant Dash as Dashboard
 
-    Dev->>AppHost: dotnet run
+    Dev->>AppHost: aspire run --project apps/apphost
     AppHost->>Dash: bind https://bryggeriet.dev.localhost:17000
     AppHost->>PG: docker run postgres:16 (with data volume, password param)
     PG-->>AppHost: container healthy
+    AppHost->>Mig: spawn `uv run alembic upgrade head` (cwd=../api)
+    Note over Mig: env: BRYGGERIET_DATABASE_URL
+    Mig-->>AppHost: exit 0 (schema at head)
     AppHost->>API: spawn `uv run uvicorn bryggeriet_api.main:app` (cwd=../api)
     Note over API: env: BRYGGERIET_DATABASE_URL,<br/>ConnectionStrings__bryggeriet
     API->>API: poll /healthz until 200
@@ -120,7 +141,7 @@ sequenceDiagram
     Dev->>Dash: open https://bryggeriet.dev.localhost:17000
 ```
 
-`.WaitFor(db)` orders the api after the database; the web starts in parallel with the api but tolerates the api not yet being ready (a save-triggered HMR retries on the next request, and the dashboard shows the connection-refused error in the meantime).
+`.WaitFor(db)` orders `migrate` after the database; `.WaitForCompletion(migrate)` orders the api after migrations have applied. The web starts in parallel with the api and tolerates the api not yet being ready (a save-triggered HMR retries on the next request, and the dashboard shows the connection-refused error in the meantime).
 
 ---
 
