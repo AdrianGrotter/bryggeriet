@@ -74,6 +74,11 @@ export async function transitionBrewStatusAction(
     headers: { "content-type": "application/json" },
     body: JSON.stringify(patch),
   });
+  if (res.status === 403) {
+    // Non-owner — the buttons are hidden in the UI; if we somehow get here,
+    // surface a clear message via an error boundary.
+    throw new Error("You can only update your own brews.");
+  }
   if (!res.ok && res.status !== 400) {
     // 400 (invalid transition) shouldn't happen because we only render
     // valid buttons — but if it does, surface generically by reloading.
@@ -114,6 +119,9 @@ export async function updateBrewActualsAction(
   if (res.status === 401) {
     return { error: "Your session has expired. Please sign in again." };
   }
+  if (res.status === 403) {
+    return { error: "You can only edit your own brews." };
+  }
   if (res.status === 422) {
     return { error: "Some fields are invalid. Please review your input." };
   }
@@ -127,8 +135,14 @@ export async function updateBrewActualsAction(
 
 export async function deleteBrewAction(brewId: number): Promise<void> {
   try {
-    await serverFetch(`/api/brews/${brewId}`, { method: "DELETE" });
-  } catch {
+    const res = await serverFetch(`/api/brews/${brewId}`, { method: "DELETE" });
+    if (res.status === 403) {
+      throw new Error("You can only delete your own brews.");
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("You can only")) {
+      throw err;
+    }
     // Best-effort delete; still navigate back.
   }
   revalidatePath("/brews");
@@ -184,6 +198,9 @@ export async function addEventAction(
   if (res.status === 401) {
     return { error: "Your session has expired. Please sign in again." };
   }
+  if (res.status === 403) {
+    return { error: "You can only add events to your own brews." };
+  }
   if (res.status === 422) {
     return { error: "Some fields are invalid. Please review your input." };
   }
@@ -236,6 +253,9 @@ export async function updateEventAction(
   if (res.status === 401) {
     return { error: "Your session has expired. Please sign in again." };
   }
+  if (res.status === 403) {
+    return { error: "You can only edit events on your own brews." };
+  }
   if (res.status === 422) {
     return { error: "Some fields are invalid. Please review your input." };
   }
@@ -252,10 +272,16 @@ export async function deleteEventAction(
   eventId: number,
 ): Promise<void> {
   try {
-    await serverFetch(`/api/brews/${brewId}/events/${eventId}`, {
+    const res = await serverFetch(`/api/brews/${brewId}/events/${eventId}`, {
       method: "DELETE",
     });
-  } catch {
+    if (res.status === 403) {
+      throw new Error("You can only delete events on your own brews.");
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("You can only")) {
+      throw err;
+    }
     // Best-effort.
   }
   revalidatePath(`/brews/${brewId}`);

@@ -81,6 +81,7 @@ export type RecipeWrite = {
 export type RecipeRead = RecipeWrite & {
   id: number;
   owner_id: number;
+  owner_name: string;
   created_at: string;
   updated_at: string;
 };
@@ -88,6 +89,7 @@ export type RecipeRead = RecipeWrite & {
 export type RecipeSummary = {
   id: number;
   name: string;
+  owner_name: string;
   target_volume_l: string | null;
   target_abv: string | null;
   created_at: string;

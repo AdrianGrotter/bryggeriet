@@ -45,6 +45,7 @@ export type BrewEventPatch = Partial<BrewEventCreate>;
 export type BrewSummary = {
   id: number;
   name: string;
+  owner_name: string;
   status: BrewStatus;
   recipe_id: number;
   recipe_name: string;
@@ -56,6 +57,7 @@ export type BrewSummary = {
 export type BrewRead = {
   id: number;
   owner_id: number;
+  owner_name: string;
   recipe_id: number;
   name: string;
   status: BrewStatus;

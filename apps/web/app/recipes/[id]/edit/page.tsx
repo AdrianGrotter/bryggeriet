@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
+import { getCurrentUser } from "@/lib/auth";
 import { getRecipe } from "@/lib/recipes";
 
 import { RecipeForm } from "../../recipe-form";
@@ -27,7 +28,15 @@ export default async function EditRecipePage({ params }: PageProps) {
   if (id === null) {
     notFound();
   }
-  const recipe = await getRecipe(id);
+  const [recipe, currentUser] = await Promise.all([
+    getRecipe(id),
+    getCurrentUser(),
+  ]);
+  if (currentUser?.id !== recipe.owner_id) {
+    // Defense-in-depth: the backend will 403, but bounce non-owners out of the
+    // form before they fill anything in.
+    redirect(`/recipes/${id}`);
+  }
 
   // Server actions can't easily close over arguments at definition time, so
   // we bind the id into the action here and pass the resulting action down

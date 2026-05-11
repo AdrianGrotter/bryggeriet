@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { getCurrentUser } from "@/lib/auth";
 import {
   BREW_STATUS_TRANSITIONS,
   brewStatusBadgeClasses,
@@ -60,10 +61,14 @@ export default async function BrewDetailPage({ params }: PageProps) {
   if (id === null) {
     notFound();
   }
-  const brew = await getBrew(id);
+  const [brew, currentUser] = await Promise.all([
+    getBrew(id),
+    getCurrentUser(),
+  ]);
   // Need the recipe for the "targets" half of the targets-vs-actuals table.
   const recipe = await getRecipe(brew.recipe_id);
   const allowed = BREW_STATUS_TRANSITIONS[brew.status];
+  const isOwner = currentUser?.id === brew.owner_id;
 
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-6">
@@ -80,6 +85,7 @@ export default async function BrewDetailPage({ params }: PageProps) {
               {brewStatusLabel(brew.status)}
             </span>
           </div>
+          <p className="text-sm text-slate-600">by {brew.owner_name}</p>
           <p className="text-sm text-slate-600">
             From recipe{" "}
             <Link
@@ -107,59 +113,72 @@ export default async function BrewDetailPage({ params }: PageProps) {
         </div>
       </header>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Status</CardTitle>
-          <CardDescription>
-            Move the brew through its lifecycle. Buttons only appear for
-            valid next-states from the current status.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <StatusButtons brewId={brew.id} current={brew.status} allowed={allowed} />
-        </CardContent>
-      </Card>
+      {!isOwner ? (
+        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Viewing {brew.owner_name}&apos;s brew &mdash; read-only.
+        </div>
+      ) : null}
+
+      {isOwner ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Status</CardTitle>
+            <CardDescription>
+              Move the brew through its lifecycle. Buttons only appear for
+              valid next-states from the current status.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <StatusButtons brewId={brew.id} current={brew.status} allowed={allowed} />
+          </CardContent>
+        </Card>
+      ) : null}
 
       <TargetsVsActualsCard brew={brew} recipe={recipe} />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Actuals &amp; notes</CardTitle>
-          <CardDescription>
-            Numbers you measured during this batch. Inline edit &mdash; saves
-            via PATCH.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ActualsForm brew={brew} />
-        </CardContent>
-      </Card>
+      {isOwner ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Actuals &amp; notes</CardTitle>
+            <CardDescription>
+              Numbers you measured during this batch. Inline edit &mdash; saves
+              via PATCH.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ActualsForm brew={brew} />
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>
           <CardTitle>Timeline</CardTitle>
           <CardDescription>
-            Chronological events for this brew. Newest changes can be added
-            below.
+            {isOwner
+              ? "Chronological events for this brew. Newest changes can be added below."
+              : "Chronological events for this brew."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <EventList brewId={brew.id} events={brew.events} />
-          <AddEventForm brewId={brew.id} />
+          <EventList brewId={brew.id} events={brew.events} isOwner={isOwner} />
+          {isOwner ? <AddEventForm brewId={brew.id} /> : null}
         </CardContent>
       </Card>
 
-      <Card className="border-rose-200">
-        <CardHeader>
-          <CardTitle className="text-rose-700">Danger zone</CardTitle>
-          <CardDescription>
-            Deleting a brew also deletes its events. There&apos;s no undo.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <DeleteBrewButton action={deleteBrewAction.bind(null, brew.id)} />
-        </CardContent>
-      </Card>
+      {isOwner ? (
+        <Card className="border-rose-200">
+          <CardHeader>
+            <CardTitle className="text-rose-700">Danger zone</CardTitle>
+            <CardDescription>
+              Deleting a brew also deletes its events. There&apos;s no undo.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DeleteBrewButton action={deleteBrewAction.bind(null, brew.id)} />
+          </CardContent>
+        </Card>
+      ) : null}
     </main>
   );
 }

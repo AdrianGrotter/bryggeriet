@@ -94,6 +94,7 @@ function RecipeCard({ recipe }: { recipe: RecipeSummary }) {
       <Card className="transition-colors group-hover:bg-slate-50">
         <CardHeader>
           <CardTitle className="text-lg">{recipe.name}</CardTitle>
+          <p className="text-xs text-slate-500">by {recipe.owner_name}</p>
           <CardDescription>
             Updated {formatDate(recipe.updated_at)}
           </CardDescription>

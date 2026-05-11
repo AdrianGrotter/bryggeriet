@@ -47,6 +47,9 @@ export async function updateRecipeAction(
   if (res.status === 401) {
     return { error: "Your session has expired. Please sign in again." };
   }
+  if (res.status === 403) {
+    return { error: "You can only edit your own recipes." };
+  }
   if (res.status === 422) {
     return { error: "Some fields are invalid. Please review your input." };
   }

@@ -48,12 +48,13 @@ function SaveButton() {
 type Props = {
   brewId: number;
   event: BrewEventRead;
+  isOwner: boolean;
 };
 
-export function EventRow({ brewId, event }: Props) {
+export function EventRow({ brewId, event, isOwner }: Props) {
   const [editing, setEditing] = useState(false);
 
-  if (editing) {
+  if (editing && isOwner) {
     return (
       <EventEditor
         brewId={brewId}
@@ -91,26 +92,28 @@ export function EventRow({ brewId, event }: Props) {
             </pre>
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => setEditing(true)}
-          >
-            Edit
-          </Button>
-          <form
-            action={deleteEventAction.bind(null, brewId, event.id)}
-            onSubmit={(e) => {
-              if (!confirm("Delete this event?")) e.preventDefault();
-            }}
-          >
-            <Button type="submit" size="sm" variant="destructive">
-              Delete
+        {isOwner ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setEditing(true)}
+            >
+              Edit
             </Button>
-          </form>
-        </div>
+            <form
+              action={deleteEventAction.bind(null, brewId, event.id)}
+              onSubmit={(e) => {
+                if (!confirm("Delete this event?")) e.preventDefault();
+              }}
+            >
+              <Button type="submit" size="sm" variant="destructive">
+                Delete
+              </Button>
+            </form>
+          </div>
+        ) : null}
       </div>
     </li>
   );

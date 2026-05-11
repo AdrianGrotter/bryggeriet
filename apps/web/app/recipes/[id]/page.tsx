@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { getCurrentUser } from "@/lib/auth";
 import { getRecipe, type RecipeRead } from "@/lib/recipes";
 
 import { deleteRecipeAction } from "./actions";
@@ -47,13 +48,18 @@ export default async function RecipeDetailPage({ params }: PageProps) {
   if (id === null) {
     notFound();
   }
-  const recipe = await getRecipe(id);
+  const [recipe, currentUser] = await Promise.all([
+    getRecipe(id),
+    getCurrentUser(),
+  ]);
+  const isOwner = currentUser?.id === recipe.owner_id;
 
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">{recipe.name}</h1>
+          <p className="mt-1 text-sm text-slate-600">by {recipe.owner_name}</p>
           <p className="mt-1 text-slate-600">
             Updated {formatDateTime(recipe.updated_at)}
           </p>
@@ -62,16 +68,26 @@ export default async function RecipeDetailPage({ params }: PageProps) {
           <Button asChild variant="outline">
             <Link href="/recipes">Back</Link>
           </Button>
-          <Button asChild>
-            <Link href={`/recipes/${recipe.id}/edit`}>Edit</Link>
-          </Button>
-          <form action={deleteRecipeAction.bind(null, recipe.id)}>
-            <Button type="submit" variant="destructive">
-              Delete
-            </Button>
-          </form>
+          {isOwner ? (
+            <>
+              <Button asChild>
+                <Link href={`/recipes/${recipe.id}/edit`}>Edit</Link>
+              </Button>
+              <form action={deleteRecipeAction.bind(null, recipe.id)}>
+                <Button type="submit" variant="destructive">
+                  Delete
+                </Button>
+              </form>
+            </>
+          ) : null}
         </div>
       </header>
+
+      {!isOwner ? (
+        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Viewing {recipe.owner_name}&apos;s recipe &mdash; read-only.
+        </div>
+      ) : null}
 
       <TargetsCard recipe={recipe} />
       <CarbonationCard recipe={recipe} />

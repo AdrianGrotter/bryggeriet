@@ -140,6 +140,7 @@ function BrewCard({ brew }: { brew: BrewSummary }) {
             {brewStatusLabel(brew.status)}
           </span>
         </div>
+        <p className="text-xs text-slate-500">by {brew.owner_name}</p>
         <CardDescription>
           From recipe{" "}
           <Link
