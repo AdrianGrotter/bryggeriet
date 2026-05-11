@@ -1,3 +1,13 @@
+/**
+ * Recipes list — every authenticated user's recipes, with "by {owner_name}"
+ * attribution. Empty state has a CTA to create the first one.
+ *
+ * Users: any authenticated user (cross-owner reads are open per §1).
+ * Data: listRecipes() → RecipeSummary[].
+ * Constraints: owner attribution required (§1); empty state has a primary CTA.
+ *
+ * See `docs/design/ui-conventions.md` for the cross-cutting rules.
+ */
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";

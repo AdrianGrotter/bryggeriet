@@ -1,3 +1,17 @@
+/**
+ * New brew — pick a recipe to instantiate from, set a brew name, status
+ * defaults to 'planned'. Falls back to "Create a recipe first" when the user
+ * has none.
+ *
+ * Users: any authenticated user (you can brew from any recipe, not just your
+ * own — see §1).
+ * Data: listRecipes() to populate the dropdown.
+ * Constraints: name prefills to "<recipe name> — YYYY-MM-DD"; status is a
+ * hidden field fixed at 'planned' (don't let users pick a starting status —
+ * that's what the transition machine is for, §3).
+ *
+ * See `docs/design/ui-conventions.md` for the cross-cutting rules.
+ */
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";

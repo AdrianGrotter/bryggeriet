@@ -62,6 +62,13 @@ Deferred. Vercel's native log dashboard is sufficient for a 10-user friend-group
 - **Defer Observability** - No OTel, no custom logging stack; rely on Vercel logs. Revisit triggers documented in the ADR.
   - ADR: [0007-defer-observability](adr/0007-defer-observability.md)
 
+### UI Conventions
+
+Behavioral contracts every page in `apps/web/` honors — ownership rules, form-serialization patterns, status-transition gating, server-fetch contracts, status badge colors. The audience is **Claude Design** (or any redesigner): visuals are negotiable, the behavior described here is not. Each page also has a short intent header at the top of its `page.tsx`.
+
+- **UI Conventions** - Cross-cutting rules that survive a UI redesign.
+  - Doc: [ui-conventions](design/ui-conventions.md)
+
 ---
 
 ## Authoring conventions

@@ -1,3 +1,15 @@
+/**
+ * Login — email + password Server Action that posts to /api/auth/login, parses
+ * the upstream Set-Cookie, re-emits it via forwardSetCookie(), and redirects on
+ * success.
+ *
+ * Users: unauthenticated (the proxy bounces anyone without a session here).
+ * Data: form fields only (email, password). No server fetches at render time.
+ * Constraints: stays a Server Action posting server-side — NOT client-side
+ * fetch — otherwise the cookie round-trip breaks (§7).
+ *
+ * See `docs/design/ui-conventions.md` for the cross-cutting rules.
+ */
 import {
   Card,
   CardContent,

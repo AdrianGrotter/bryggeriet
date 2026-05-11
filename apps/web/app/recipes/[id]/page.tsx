@@ -1,3 +1,18 @@
+/**
+ * Recipe detail — full view of one recipe, including all nested children
+ * (grains/yeasts/hops/additionals/mashings/fermentations) as ordered tables
+ * plus a notes block.
+ *
+ * Users: any authenticated user can view. Owner sees Edit/Delete buttons;
+ * non-owners see an amber read-only banner and no mutation controls.
+ * Data: getRecipe(id) → RecipeRead (404 if missing) + getCurrentUser() for
+ * isOwner.
+ * Constraints: hide-don't-disable for non-owner controls (§1); preserve unit
+ * labels in table headers (§5); render dashes (—) for missing values, never
+ * blanks or zeros.
+ *
+ * See `docs/design/ui-conventions.md` for the cross-cutting rules.
+ */
 import Link from "next/link";
 import { notFound } from "next/navigation";
 

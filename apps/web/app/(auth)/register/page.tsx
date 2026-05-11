@@ -1,3 +1,13 @@
+/**
+ * Register — name + email + password Server Action that creates the user, opens
+ * a session, forwards the Set-Cookie, and redirects on success.
+ *
+ * Users: unauthenticated.
+ * Data: form fields only. No server fetches at render time.
+ * Constraints: same as login (§7) — Server Action server-side, no client fetch.
+ *
+ * See `docs/design/ui-conventions.md` for the cross-cutting rules.
+ */
 import {
   Card,
   CardContent,

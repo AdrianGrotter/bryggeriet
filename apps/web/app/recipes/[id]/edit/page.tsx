@@ -1,3 +1,15 @@
+/**
+ * Recipe edit — RecipeForm in edit mode, prefilled with the recipe's current
+ * values. Non-owners are redirected to the detail page on entry.
+ *
+ * Users: owner only. Non-owners → redirect(/recipes/[id]) defense-in-depth.
+ * Data: getRecipe(id) + getCurrentUser() for the ownership check.
+ * Constraints: form serializes nested arrays via hidden JSON input (§2);
+ * keep the redirect even though the API would 403 on PUT — better UX than
+ * letting users fill the form first.
+ *
+ * See `docs/design/ui-conventions.md` for the cross-cutting rules.
+ */
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 

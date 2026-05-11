@@ -1,3 +1,24 @@
+/**
+ * Brew detail — the central page of the app. Header with status badge,
+ * Target↔Actual table, inline ActualsForm, status transition buttons, event
+ * timeline with add/edit/delete, danger zone.
+ *
+ * Users: any authenticated user can view. Owner sees all interactive panels
+ * (status buttons, actuals form, add-event form, delete). Non-owners see the
+ * read-only banner and only the event timeline (also read-only).
+ * Data: getBrew(id) → BrewRead (with events) + getRecipe(brew.recipe_id) for
+ * the Target column + getCurrentUser() for isOwner.
+ * Constraints:
+ *   - Target↔Actual side-by-side comparison is the *point* of this page (§10)
+ *     — don't drop the Target column.
+ *   - Status buttons render exactly BREW_STATUS_TRANSITIONS[brew.status]
+ *     (§3). Terminal states render nothing; don't synthesize a "reactivate"
+ *     button.
+ *   - Read-only banner + control-hiding for non-owners (§1).
+ *   - Status badge colors from the helper (§8).
+ *
+ * See `docs/design/ui-conventions.md` for the cross-cutting rules.
+ */
 import Link from "next/link";
 import { notFound } from "next/navigation";
 

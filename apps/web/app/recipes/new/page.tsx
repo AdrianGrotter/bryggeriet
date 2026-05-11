@@ -1,3 +1,13 @@
+/**
+ * New recipe — render the shared RecipeForm in create mode.
+ *
+ * Users: any authenticated user (the new recipe is owned by current user).
+ * Data: no fetches; the form is empty.
+ * Constraints: form serializes nested arrays (grains/hops/etc.) via a hidden
+ * JSON input — see §2. Don't flatten to per-field names.
+ *
+ * See `docs/design/ui-conventions.md` for the cross-cutting rules.
+ */
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";

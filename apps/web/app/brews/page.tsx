@@ -1,3 +1,15 @@
+/**
+ * Brews list — every authenticated user's brews, grouped into Active / Done /
+ * Abandoned. Owner attribution on each card; status pill colored from the
+ * BREW_STATUS_BADGE_COLORS map.
+ *
+ * Users: any authenticated user (cross-owner reads are open per §1).
+ * Data: listBrews() → BrewSummary[].
+ * Constraints: owner attribution (§1); status badge colors from the helper —
+ * never invent new color mappings (§8); empty state has a primary CTA.
+ *
+ * See `docs/design/ui-conventions.md` for the cross-cutting rules.
+ */
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";

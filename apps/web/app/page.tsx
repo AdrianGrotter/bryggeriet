@@ -1,3 +1,14 @@
+/**
+ * Landing — authenticated home, greeting + entry tiles to Recipes/Brews + a small
+ * API-health pill.
+ *
+ * Users: any authenticated user.
+ * Data: getCurrentUser() (own profile) + /api/healthz (status pill).
+ * Constraints: the API health pill is the developer's only at-a-glance signal
+ * that the api project is wired correctly — don't drop it.
+ *
+ * See `docs/design/ui-conventions.md` for the cross-cutting rules.
+ */
 import Link from "next/link";
 
 import { logoutAction } from "@/app/actions";
