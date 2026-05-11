@@ -78,24 +78,30 @@ async def test_create_brew_from_owned_recipe(client: AsyncClient) -> None:
     assert "updated_at" in payload
 
 
-async def test_create_brew_from_unowned_recipe_400(client: AsyncClient) -> None:
+async def test_create_brew_from_any_recipe_succeeds(client: AsyncClient) -> None:
     # User A owns the recipe.
     await _register(client, "alice2@example.com", name="Alice")
     recipe = await _create_recipe(client, name="Alice's Recipe")
+    alice_id = recipe["owner_id"]
 
-    # User B tries to brew it.
+    # User B brews it — the brew is owned by B, the recipe stays Alice's.
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as bob:
-        await _register(bob, "bob2@example.com", name="Bob")
+        bob_id = await _register(bob, "bob2@example.com", name="Bob")
         response = await bob.post(
             "/api/brews",
-            json={"recipe_id": recipe["id"], "name": "Stolen Batch"},
+            json={"recipe_id": recipe["id"], "name": "Shared Batch"},
         )
-        assert response.status_code == 400, response.text
-        assert response.json()["detail"] == "Recipe not found or not owned"
+        assert response.status_code == 201, response.text
+        payload = response.json()
+        assert payload["name"] == "Shared Batch"
+        assert payload["recipe_id"] == recipe["id"]
+        assert payload["owner_id"] == bob_id
+        assert payload["owner_id"] != alice_id
+        assert payload["owner_name"] == "Bob"
 
 
-async def test_list_brews_owner_scoped(client: AsyncClient) -> None:
+async def test_list_brews_shows_all_users_brews(client: AsyncClient) -> None:
     await _register(client, "list-a@example.com", name="Alice")
     recipe_a = await _create_recipe(client, name="A Recipe")
     await _create_brew(client, recipe_a["id"], name="A-Brew-1")
@@ -103,11 +109,13 @@ async def test_list_brews_owner_scoped(client: AsyncClient) -> None:
 
     list_a = await client.get("/api/brews")
     assert list_a.status_code == 200
-    a_names = sorted(item["name"] for item in list_a.json())
+    a_payload = list_a.json()
+    a_names = sorted(item["name"] for item in a_payload)
     assert a_names == ["A-Brew-1", "A-Brew-2"]
-    # Each summary carries the joined recipe name.
-    for item in list_a.json():
+    # Each summary carries the joined recipe + owner name.
+    for item in a_payload:
         assert item["recipe_name"] == "A Recipe"
+        assert item["owner_name"] == "Alice"
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as bob:
@@ -115,16 +123,62 @@ async def test_list_brews_owner_scoped(client: AsyncClient) -> None:
         recipe_b = await _create_recipe(bob, name="B Recipe")
         await _create_brew(bob, recipe_b["id"], name="B-Brew-1")
 
+        # Bob sees all three brews.
         list_b = await bob.get("/api/brews")
         assert list_b.status_code == 200
-        b_names = [item["name"] for item in list_b.json()]
-        assert b_names == ["B-Brew-1"]
+        b_payload = list_b.json()
+        b_names = sorted(item["name"] for item in b_payload)
+        assert b_names == ["A-Brew-1", "A-Brew-2", "B-Brew-1"]
 
-    # Alice's list is unchanged.
+        owner_by_name = {item["name"]: item["owner_name"] for item in b_payload}
+        assert owner_by_name == {
+            "A-Brew-1": "Alice",
+            "A-Brew-2": "Alice",
+            "B-Brew-1": "Bob",
+        }
+
+    # Alice's list now also includes Bob's brew.
     list_a_again = await client.get("/api/brews")
     assert list_a_again.status_code == 200
     a_names_again = sorted(item["name"] for item in list_a_again.json())
-    assert a_names_again == ["A-Brew-1", "A-Brew-2"]
+    assert a_names_again == ["A-Brew-1", "A-Brew-2", "B-Brew-1"]
+
+
+async def test_patch_brew_not_owned_403(client: AsyncClient) -> None:
+    await _register(client, "patch-owner@example.com", name="Alice")
+    recipe = await _create_recipe(client, name="Alice's Recipe")
+    brew = await _create_brew(client, recipe["id"], name="Alice Brew")
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as bob:
+        await _register(bob, "patch-intruder@example.com", name="Bob")
+        response = await bob.patch(
+            f"/api/brews/{brew['id']}", json={"name": "Hijacked"}
+        )
+        assert response.status_code == 403
+        assert response.json()["detail"] == "You can only edit your own brews"
+
+    # Alice's brew is unchanged.
+    still_there = await client.get(f"/api/brews/{brew['id']}")
+    assert still_there.status_code == 200
+    assert still_there.json()["name"] == "Alice Brew"
+
+
+async def test_delete_brew_not_owned_403(client: AsyncClient) -> None:
+    await _register(client, "del-owner@example.com", name="Alice")
+    recipe = await _create_recipe(client, name="Alice's Recipe")
+    brew = await _create_brew(client, recipe["id"], name="Alice Brew")
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as bob:
+        await _register(bob, "del-intruder@example.com", name="Bob")
+        response = await bob.delete(f"/api/brews/{brew['id']}")
+        assert response.status_code == 403
+        assert response.json()["detail"] == "You can only edit your own brews"
+
+    # Alice's brew is still there.
+    still_there = await client.get(f"/api/brews/{brew['id']}")
+    assert still_there.status_code == 200
 
 
 async def test_brewed_at_set_on_brewing_transition(client: AsyncClient) -> None:

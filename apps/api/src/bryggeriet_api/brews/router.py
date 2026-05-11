@@ -1,8 +1,8 @@
 """FastAPI router for the ``/api/brews/*`` endpoints.
 
-Brews are top-level, owner-scoped resources. Events live as a sub-resource
-under each brew. All endpoints require an authenticated user and respond with
-404 when the brew is not owned by the caller (never leaking existence).
+Brews are top-level resources owned by a user. Events live as a sub-resource
+under each brew. Reads are open to any authenticated user (this is a closed
+friend-group app); writes are restricted to the brew's owner.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from bryggeriet_api.auth.dependencies import get_current_user
+from bryggeriet_api.auth.dependencies import get_current_user, require_owner
 from bryggeriet_api.brews.transitions import assert_transition
 from bryggeriet_api.db import get_session
 from bryggeriet_api.models import Brew, BrewEvent, Recipe, User
@@ -41,44 +41,58 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-async def _get_owned_brew(
-    db: AsyncSession, brew_id: int, owner_id: int
+async def _get_brew(db: AsyncSession, brew_id: int) -> Brew | None:
+    """Fetch a brew by id (without eager-loading any relationships)."""
+    result = await db.execute(select(Brew).where(Brew.id == brew_id))
+    return result.scalar_one_or_none()
+
+
+async def _get_brew_with_owner_and_events(
+    db: AsyncSession, brew_id: int
 ) -> Brew | None:
-    """Fetch a brew (with events eager-loaded) only if owned by ``owner_id``."""
+    """Fetch a brew with ``owner``, ``recipe``, and ``events`` eager-loaded."""
     result = await db.execute(
         select(Brew)
-        .where(Brew.id == brew_id, Brew.owner_id == owner_id)
-        .options(selectinload(Brew.events))
-    )
-    return result.scalar_one_or_none()
-
-
-async def _get_owned_event(
-    db: AsyncSession, brew_id: int, event_id: int, owner_id: int
-) -> BrewEvent | None:
-    """Fetch an event only if its parent brew is owned by ``owner_id``."""
-    result = await db.execute(
-        select(BrewEvent)
-        .join(Brew, BrewEvent.brew_id == Brew.id)
-        .where(
-            BrewEvent.id == event_id,
-            BrewEvent.brew_id == brew_id,
-            Brew.owner_id == owner_id,
+        .where(Brew.id == brew_id)
+        .options(
+            selectinload(Brew.owner),
+            selectinload(Brew.recipe),
+            selectinload(Brew.events),
         )
     )
     return result.scalar_one_or_none()
 
 
-async def _recipe_is_owned(
-    db: AsyncSession, recipe_id: int, owner_id: int
-) -> bool:
-    """Return ``True`` if ``recipe_id`` exists and is owned by ``owner_id``."""
-    result = await db.execute(
-        select(Recipe.id).where(
-            Recipe.id == recipe_id, Recipe.owner_id == owner_id
-        )
-    )
+async def _recipe_exists(db: AsyncSession, recipe_id: int) -> bool:
+    """Return ``True`` if a recipe with ``recipe_id`` exists (any owner)."""
+    result = await db.execute(select(Recipe.id).where(Recipe.id == recipe_id))
     return result.scalar_one_or_none() is not None
+
+
+def _serialize_brew(brew: Brew) -> BrewRead:
+    """Build a ``BrewRead`` from a fully-loaded brew (owner + events)."""
+    return BrewRead.model_validate(
+        {
+            "id": brew.id,
+            "owner_id": brew.owner_id,
+            "owner_name": brew.owner.name,
+            "recipe_id": brew.recipe_id,
+            "name": brew.name,
+            "status": brew.status,
+            "actual_og": brew.actual_og,
+            "actual_fg": brew.actual_fg,
+            "actual_abv": brew.actual_abv,
+            "actual_ibu": brew.actual_ibu,
+            "actual_ebc": brew.actual_ebc,
+            "actual_volume_l": brew.actual_volume_l,
+            "notes": brew.notes,
+            "brewed_at": brew.brewed_at,
+            "completed_at": brew.completed_at,
+            "created_at": brew.created_at,
+            "updated_at": brew.updated_at,
+            "events": brew.events,
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -91,11 +105,10 @@ async def list_brews(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> list[BrewSummary]:
-    """List the current user's brews (most-recent first)."""
+    """List every brew in the system (most-recent first), with owner attribution."""
     result = await db.execute(
         select(Brew)
-        .where(Brew.owner_id == current_user.id)
-        .options(selectinload(Brew.recipe))
+        .options(selectinload(Brew.owner), selectinload(Brew.recipe))
         .order_by(Brew.created_at.desc(), Brew.id.desc())
     )
     brews = result.scalars().all()
@@ -103,6 +116,7 @@ async def list_brews(
         BrewSummary(
             id=brew.id,
             name=brew.name,
+            owner_name=brew.owner.name,
             status=brew.status,  # type: ignore[arg-type]
             recipe_id=brew.recipe_id,
             recipe_name=brew.recipe.name,
@@ -120,11 +134,15 @@ async def create_brew(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> BrewRead:
-    """Create a new brew from a recipe owned by the current user."""
-    if not await _recipe_is_owned(db, body.recipe_id, current_user.id):
+    """Create a new brew from any existing recipe.
+
+    The new brew is owned by the current user; the source recipe can belong
+    to any user (recipes are shared across the friend group).
+    """
+    if not await _recipe_exists(db, body.recipe_id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Recipe not found or not owned",
+            detail="Recipe not found",
         )
 
     brew = Brew(
@@ -135,9 +153,9 @@ async def create_brew(
     )
     db.add(brew)
     await db.flush()
-    await db.refresh(brew, ["events"])
+    await db.refresh(brew, ["events", "owner"])
     await db.commit()
-    return BrewRead.model_validate(brew)
+    return _serialize_brew(brew)
 
 
 @router.get("/{brew_id}", response_model=BrewRead)
@@ -146,14 +164,14 @@ async def get_brew(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> BrewRead:
-    """Fetch a single brew (with its event timeline)."""
-    brew = await _get_owned_brew(db, brew_id, current_user.id)
+    """Fetch a single brew (with its event timeline), readable by anyone authed."""
+    brew = await _get_brew_with_owner_and_events(db, brew_id)
     if brew is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Brew not found",
         )
-    return BrewRead.model_validate(brew)
+    return _serialize_brew(brew)
 
 
 @router.patch("/{brew_id}", response_model=BrewRead)
@@ -163,13 +181,14 @@ async def update_brew(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> BrewRead:
-    """Apply a partial update to a brew, validating status transitions."""
-    brew = await _get_owned_brew(db, brew_id, current_user.id)
+    """Apply a partial update to a brew (owner only), validating status transitions."""
+    brew = await _get_brew_with_owner_and_events(db, brew_id)
     if brew is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Brew not found",
         )
+    require_owner(brew, current_user, resource_name="brew")
 
     # Only the fields the client actually sent get applied; unsent fields
     # are not overwritten with None.
@@ -206,7 +225,7 @@ async def update_brew(
     await db.flush()
     await db.refresh(brew, ["events"])
     await db.commit()
-    return BrewRead.model_validate(brew)
+    return _serialize_brew(brew)
 
 
 @router.delete("/{brew_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -215,13 +234,14 @@ async def delete_brew(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    """Delete a brew and cascade to all its events."""
-    brew = await _get_owned_brew(db, brew_id, current_user.id)
+    """Delete a brew (owner only). Cascades to all its events."""
+    brew = await _get_brew(db, brew_id)
     if brew is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Brew not found",
         )
+    require_owner(brew, current_user, resource_name="brew")
     await db.delete(brew)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -230,6 +250,33 @@ async def delete_brew(
 # ---------------------------------------------------------------------------
 # Brew event sub-resource
 # ---------------------------------------------------------------------------
+
+
+async def _load_brew_for_event_write(
+    db: AsyncSession, brew_id: int, current_user: User
+) -> Brew:
+    """Load a brew and enforce existence-404 + owner-403 for event mutations."""
+    brew = await _get_brew(db, brew_id)
+    if brew is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Brew not found",
+        )
+    require_owner(brew, current_user, resource_name="brew")
+    return brew
+
+
+async def _get_event(
+    db: AsyncSession, brew_id: int, event_id: int
+) -> BrewEvent | None:
+    """Fetch an event scoped to its parent brew, ignoring ownership."""
+    result = await db.execute(
+        select(BrewEvent).where(
+            BrewEvent.id == event_id,
+            BrewEvent.brew_id == brew_id,
+        )
+    )
+    return result.scalar_one_or_none()
 
 
 @router.post(
@@ -243,13 +290,8 @@ async def create_brew_event(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> BrewEventRead:
-    """Append an event to a brew's timeline."""
-    brew = await _get_owned_brew(db, brew_id, current_user.id)
-    if brew is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Brew not found",
-        )
+    """Append an event to a brew's timeline (owner only)."""
+    brew = await _load_brew_for_event_write(db, brew_id, current_user)
 
     event = BrewEvent(
         brew_id=brew.id,
@@ -276,8 +318,10 @@ async def update_brew_event(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> BrewEventRead:
-    """Apply a partial update to a single event."""
-    event = await _get_owned_event(db, brew_id, event_id, current_user.id)
+    """Apply a partial update to a single event (owner of the parent brew only)."""
+    await _load_brew_for_event_write(db, brew_id, current_user)
+
+    event = await _get_event(db, brew_id, event_id)
     if event is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -304,8 +348,10 @@ async def delete_brew_event(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    """Delete a single event from a brew's timeline."""
-    event = await _get_owned_event(db, brew_id, event_id, current_user.id)
+    """Delete a single event from a brew's timeline (owner of the parent brew only)."""
+    await _load_brew_for_event_write(db, brew_id, current_user)
+
+    event = await _get_event(db, brew_id, event_id)
     if event is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

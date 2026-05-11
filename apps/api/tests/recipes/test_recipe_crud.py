@@ -164,7 +164,7 @@ async def test_create_recipe_with_children(client: AsyncClient) -> None:
             assert isinstance(child["id"], int)
 
 
-async def test_list_recipes_owner_scoped(client: AsyncClient) -> None:
+async def test_list_recipes_shows_all_users_recipes(client: AsyncClient) -> None:
     # User A
     await _register(client, "alice@example.com", name="Alice")
     a1 = await client.post("/api/recipes", json=_minimal_payload("A-One"))
@@ -174,41 +174,60 @@ async def test_list_recipes_owner_scoped(client: AsyncClient) -> None:
 
     list_a = await client.get("/api/recipes")
     assert list_a.status_code == 200
-    a_names = sorted(item["name"] for item in list_a.json())
+    a_payload = list_a.json()
+    a_names = sorted(item["name"] for item in a_payload)
     assert a_names == ["A-One", "A-Two"]
+    # owner_name is present on every summary.
+    for item in a_payload:
+        assert item["owner_name"] == "Alice"
 
-    # Log out user A and register user B in a fresh client to drop the cookie.
+    # User B in a fresh client (no cookie carry-over).
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as bob_client:
-        # Re-use the same dependency override installed by the ``client`` fixture.
         await _register(bob_client, "bob@example.com", name="Bob")
         b1 = await bob_client.post("/api/recipes", json=_minimal_payload("B-One"))
         assert b1.status_code == 201
 
+        # B sees BOTH A's and B's recipes, sorted newest-first.
         list_b = await bob_client.get("/api/recipes")
         assert list_b.status_code == 200
-        b_names = [item["name"] for item in list_b.json()]
-        assert b_names == ["B-One"]
+        b_payload = list_b.json()
+        b_names = [item["name"] for item in b_payload]
+        assert sorted(b_names) == ["A-One", "A-Two", "B-One"]
+        # B-One was created last, so it floats to the top.
+        assert b_names[0] == "B-One"
 
-    # A's listing is unchanged and does not include B-One.
+        owner_by_name = {item["name"]: item["owner_name"] for item in b_payload}
+        assert owner_by_name == {
+            "A-One": "Alice",
+            "A-Two": "Alice",
+            "B-One": "Bob",
+        }
+
+    # A's listing now ALSO includes B-One — the list is shared.
     list_a_again = await client.get("/api/recipes")
     assert list_a_again.status_code == 200
     a_names_again = sorted(item["name"] for item in list_a_again.json())
-    assert a_names_again == ["A-One", "A-Two"]
+    assert a_names_again == ["A-One", "A-Two", "B-One"]
 
 
-async def test_get_recipe_not_found_for_other_owner(client: AsyncClient) -> None:
-    await _register(client, "owner@example.com", name="Owner")
-    created = await client.post("/api/recipes", json=_minimal_payload("Secret"))
+async def test_get_recipe_other_owners_recipe_is_readable(
+    client: AsyncClient,
+) -> None:
+    await _register(client, "owner@example.com", name="Alice")
+    created = await client.post("/api/recipes", json=_minimal_payload("Shared"))
     assert created.status_code == 201
     recipe_id = created.json()["id"]
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as other_client:
-        await _register(other_client, "intruder@example.com", name="Intruder")
+        await _register(other_client, "reader@example.com", name="Bob")
         response = await other_client.get(f"/api/recipes/{recipe_id}")
-        assert response.status_code == 404
-        assert response.json()["detail"] == "Recipe not found"
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["id"] == recipe_id
+        assert payload["name"] == "Shared"
+        assert payload["owner_name"] == "Alice"
 
 
 async def test_put_recipe_replaces_children(client: AsyncClient) -> None:
@@ -278,11 +297,34 @@ async def test_delete_recipe_not_owned(client: AsyncClient) -> None:
     async with AsyncClient(transport=transport, base_url="http://test") as other_client:
         await _register(other_client, "intruder2@example.com")
         response = await other_client.delete(f"/api/recipes/{recipe_id}")
-        assert response.status_code == 404
+        assert response.status_code == 403
+        assert response.json()["detail"] == "You can only edit your own recipes"
 
     # Original owner can still see the recipe.
     still_there = await client.get(f"/api/recipes/{recipe_id}")
     assert still_there.status_code == 200
+
+
+async def test_put_recipe_not_owned_403(client: AsyncClient) -> None:
+    await _register(client, "put-owner@example.com", name="Alice")
+    created = await client.post("/api/recipes", json=_minimal_payload("Alice's"))
+    assert created.status_code == 201
+    recipe_id = created.json()["id"]
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as other_client:
+        await _register(other_client, "put-intruder@example.com", name="Bob")
+        response = await other_client.put(
+            f"/api/recipes/{recipe_id}",
+            json={"name": "Hijacked"},
+        )
+        assert response.status_code == 403
+        assert response.json()["detail"] == "You can only edit your own recipes"
+
+    # The recipe is unchanged.
+    still_there = await client.get(f"/api/recipes/{recipe_id}")
+    assert still_there.status_code == 200
+    assert still_there.json()["name"] == "Alice's"
 
 
 async def test_unauthenticated_returns_401(client: AsyncClient) -> None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,3 +54,19 @@ async def get_optional_user(
 ) -> User | None:
     """Return the authenticated user if present, otherwise ``None``."""
     return await _resolve_user(request, db)
+
+
+def require_owner(
+    resource: Any, current_user: User, *, resource_name: str = "resource"
+) -> None:
+    """Raise 403 if ``current_user`` does not own ``resource`` (by ``.owner_id``).
+
+    Use this in PUT/PATCH/DELETE handlers after the existence-404 check has
+    passed: once we've confirmed the resource is readable to any authenticated
+    user, leaking its existence is fine, but writes are still owner-only.
+    """
+    if resource.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"You can only edit your own {resource_name}s",
+        )

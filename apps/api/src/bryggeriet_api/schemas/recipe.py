@@ -183,6 +183,7 @@ class RecipeRead(RecipeBase):
 
     id: int
     owner_id: int
+    owner_name: str
     created_at: datetime
     updated_at: datetime
     grains: list[RecipeGrainRead] = Field(default_factory=list)
@@ -200,6 +201,7 @@ class RecipeSummary(BaseModel):
 
     id: int
     name: str
+    owner_name: str
     target_volume_l: Decimal | None = None
     target_abv: Decimal | None = None
     created_at: datetime

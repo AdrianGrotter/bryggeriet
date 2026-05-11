@@ -145,7 +145,7 @@ async def test_delete_event(client: AsyncClient) -> None:
     assert post.json()["events"] == []
 
 
-async def test_event_on_unowned_brew_404(client: AsyncClient) -> None:
+async def test_post_event_on_unowned_brew_403(client: AsyncClient) -> None:
     # User A owns the brew.
     await _register(client, "ev-owner@example.com", name="Alice")
     recipe = await _create_recipe(client)
@@ -159,4 +159,65 @@ async def test_event_on_unowned_brew_404(client: AsyncClient) -> None:
             f"/api/brews/{brew['id']}/events",
             json={"kind": "note", "note": "I am not supposed to be here"},
         )
-        assert response.status_code == 404, response.text
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"] == "You can only edit your own brews"
+
+
+async def test_patch_event_on_unowned_brew_403(client: AsyncClient) -> None:
+    # User A owns the brew + an event on it.
+    await _register(client, "ev-patch-owner@example.com", name="Alice")
+    recipe = await _create_recipe(client)
+    brew = await _create_brew(client, recipe["id"])
+
+    create = await client.post(
+        f"/api/brews/{brew['id']}/events",
+        json={"kind": "note", "note": "Alice's note"},
+    )
+    assert create.status_code == 201
+    event_id = create.json()["id"]
+
+    # User B tries to PATCH Alice's event.
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as bob:
+        await _register(bob, "ev-patch-intruder@example.com", name="Bob")
+        response = await bob.patch(
+            f"/api/brews/{brew['id']}/events/{event_id}",
+            json={"note": "hijacked"},
+        )
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"] == "You can only edit your own brews"
+
+    # The event is unchanged.
+    show = await client.get(f"/api/brews/{brew['id']}")
+    assert show.status_code == 200
+    events = {ev["id"]: ev for ev in show.json()["events"]}
+    assert events[event_id]["note"] == "Alice's note"
+
+
+async def test_delete_event_on_unowned_brew_403(client: AsyncClient) -> None:
+    # User A owns the brew + event.
+    await _register(client, "ev-del-owner@example.com", name="Alice")
+    recipe = await _create_recipe(client)
+    brew = await _create_brew(client, recipe["id"])
+
+    create = await client.post(
+        f"/api/brews/{brew['id']}/events",
+        json={"kind": "note", "note": "Alice's note"},
+    )
+    assert create.status_code == 201
+    event_id = create.json()["id"]
+
+    # User B tries to DELETE Alice's event.
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as bob:
+        await _register(bob, "ev-del-intruder@example.com", name="Bob")
+        response = await bob.delete(
+            f"/api/brews/{brew['id']}/events/{event_id}"
+        )
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"] == "You can only edit your own brews"
+
+    # The event is still there.
+    show = await client.get(f"/api/brews/{brew['id']}")
+    assert show.status_code == 200
+    assert any(ev["id"] == event_id for ev in show.json()["events"])

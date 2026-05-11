@@ -106,6 +106,7 @@ class BrewRead(BaseModel):
 
     id: int
     owner_id: int
+    owner_name: str
     recipe_id: int
     name: str
     status: BrewStatus
@@ -134,6 +135,7 @@ class BrewSummary(BaseModel):
 
     id: int
     name: str
+    owner_name: str
     status: BrewStatus
     recipe_id: int
     recipe_name: str
