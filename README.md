@@ -52,21 +52,27 @@ Bryggeriet ships as **two Vercel projects** sharing this repo:
 | `bryggeriet-web`  | `apps/web`     | Next.js   | Primary domain                |
 | `bryggeriet-api`  | `apps/api`     | Other     | Python serverless functions   |
 
-The Python runtime is pinned to **python3.13** in `apps/api/vercel.json`, matching the local dev shell.
+The Python runtime is pinned to **python3.13** in `apps/api/vercel.json`, matching the local dev shell. The api package uses a flat layout (`apps/api/bryggeriet_api/`) so the function entrypoint at `apps/api/api/index.py` can `from bryggeriet_api.main import app` without an install step. Dependencies for Vercel come from `apps/api/requirements.txt` (kept in lockstep with `pyproject.toml`'s `[project.dependencies]`).
 
-### Environment variables (both projects unless noted)
+### First-time deployment runbook
 
-- `BRYGGERIET_DATABASE_URL` — Vercel Postgres connection string. Use the pooled URL for the API.
-- `BRYGGERIET_WEB_ORIGIN` — public web origin (CORS allow-list on the API).
-- `API_INTERNAL_URL` — full URL of the api Vercel project, e.g. `https://bryggeriet-api.vercel.app`. Set on the web project.
+1. **Provision Vercel Postgres** in your Vercel team. Note both connection strings: `POSTGRES_URL` (pooled, for app traffic) and `POSTGRES_URL_NON_POOLING` (direct, for migrations).
+2. **Create `bryggeriet-api` Vercel project**: Root Directory `apps/api`, Framework "Other". Set env vars:
+   - `BRYGGERIET_DATABASE_URL` = the pooled `POSTGRES_URL` rewritten to `postgresql+asyncpg://...` form
+   - `BRYGGERIET_WEB_ORIGIN` = the web project's eventual URL
+   - `BRYGGERIET_ENVIRONMENT` = `production`
+3. **Run the initial migration locally against prod**, using the non-pooled URL:
+   ```sh
+   BRYGGERIET_DATABASE_URL='postgresql+asyncpg://...non-pooling...' uv run --extra dev alembic upgrade head
+   ```
+4. **Deploy the api project**. The URL Vercel assigns becomes the upstream for step 5.
+5. **Edit `apps/web/vercel.json`**: replace the placeholder `bryggeriet-api.vercel.app` in the `/api/:path*` rewrite destination with the real api project URL from step 4. Commit and push.
+6. **Create `bryggeriet-web` Vercel project**: Root Directory `apps/web`, Framework "Next.js". Set env vars:
+   - `API_INTERNAL_URL` = the api project URL from step 4
+   - `NEXT_PUBLIC_APP_NAME` = `Bryggeriet`
+7. **Deploy the web project**. Smoke-test login at the web URL.
 
-### After creating the api project
-
-Update the `destination` in `apps/web/vercel.json` to the real api project URL (the committed value is a placeholder). The web project rewrites `/api/*` to that URL so the browser never crosses origins.
-
-### Database
-
-[Vercel Postgres](https://vercel.com/docs/storage/vercel-postgres) — provisioned per environment, connection strings injected as env vars.
+For migrations after the first deploy: re-run step 3 with the new revision before pushing the feature commit. Automating this is a Future Direction in [ADR 0005](docs/adr/0005-deployment-topology.md).
 
 ## Docs
 

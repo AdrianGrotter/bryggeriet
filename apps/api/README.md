@@ -36,11 +36,37 @@ uv run alembic revision -m "describe change"
 uv run pytest
 ```
 
+## Layout
+
+```
+apps/api/
+├── api/index.py          # Vercel Python serverless entrypoint (re-exports app)
+├── bryggeriet_api/       # Application package (flat — no src/ layer)
+│   ├── auth/             # Argon2id, sessions, cookies, FastAPI deps
+│   ├── brews/            # Brew lifecycle router + transition table
+│   ├── models/           # SQLAlchemy 2.0 typed models
+│   ├── recipes/          # Recipe CRUD router
+│   ├── schemas/          # Pydantic v2 request/response models
+│   ├── db.py             # Async engine, session, Base
+│   ├── main.py           # FastAPI app + router includes
+│   └── settings.py       # Pydantic Settings (env-prefix `BRYGGERIET_`)
+├── alembic/              # Migration scripts
+├── tests/                # Pytest suite (mostly integration, DB-gated)
+├── pyproject.toml        # uv-managed deps (source of truth for local dev)
+├── requirements.txt      # Mirror of [project.dependencies] for Vercel
+└── vercel.json           # Vercel function config (runtime python3.13)
+```
+
 ## Vercel deployment
 
 The serverless entrypoint is `apps/api/api/index.py`, which re-exports the
 FastAPI `app` from `bryggeriet_api.main`. Vercel discovers `api/*.py` files
-automatically; routing is wired by `vercel.json` at the repo root.
+automatically; routing is wired by `apps/api/vercel.json`.
+
+Vercel's Python build pipeline installs dependencies from `requirements.txt`.
+Keep this file in lockstep with the `[project.dependencies]` array in
+`pyproject.toml`. Local development uses pyproject + `uv sync`; production
+uses requirements.txt + Vercel's bundled pip.
 
 ## Configuration
 

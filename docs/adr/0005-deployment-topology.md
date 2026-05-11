@@ -40,6 +40,8 @@ We deploy as **two Vercel projects plus one Vercel Postgres instance**, all in t
 
 ### Python serverless entrypoint
 
+The `apps/api/` directory uses a **flat package layout** (`apps/api/bryggeriet_api/`, not `apps/api/src/bryggeriet_api/`) so the application package is importable from the function's working directory without an install step. Vercel's Python builder installs deps from `apps/api/requirements.txt` (which mirrors `[project.dependencies]` in `pyproject.toml`). Local development uses `uv sync` against the same `pyproject.toml`.
+
 `apps/api/vercel.json`:
 
 ```json
@@ -105,6 +107,12 @@ Vercel's monorepo support is `Root Directory`-driven, and one project per Root D
 ### Why Python serverless instead of a long-running container?
 
 Cold starts of 1–3s on rarely-hit endpoints are acceptable for our traffic profile. The trade-off is no in-process state — sessions live in the database ([ADR 0003](0003-authentication-sessions.md)), and there is no in-memory cache, no background worker, and no websocket. The 10s hobby-tier execution limit is well within CRUD response times. If either constraint stops holding, we move the api to Fly.io and the rest of the stack is unchanged.
+
+### Why a flat package layout and a separate `requirements.txt`?
+
+Vercel's Python build pipeline reads deps from `requirements.txt`, `pyproject.toml`, or `Pipfile`. The `pyproject.toml` path goes through `uv` and requires a `uv.lock` for reliable installs — without the lock, the builder may skip dep installation entirely (a known regression). Keeping a mirror `requirements.txt` is the path of least friction: Vercel reads it predictably, and we keep `pyproject.toml` as the local-dev source of truth.
+
+The flat package layout (no `src/` directory) means `bryggeriet_api/` sits next to `api/index.py`, so the package is importable from the function's working directory without `pip install -e .`. The `src/` layout's main benefit — preventing accidental imports of the source tree over an installed version — does not apply to a single-project FastAPI app running on a serverless function.
 
 ### Why match the Vercel Python runtime exactly to the dev shell?
 
