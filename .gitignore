@@ -1,0 +1,23 @@
+# Local Claude Code settings (personal permissions)
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
+*.swp
+
+# Environment files (committed examples live as .env.example)
+.env
+.env.local
+.env.*.local
+
+# Nix
+result
+result-*
+
+# Direnv
+.direnv/
