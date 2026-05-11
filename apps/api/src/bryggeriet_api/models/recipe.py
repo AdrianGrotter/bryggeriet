@@ -12,6 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from bryggeriet_api.db import Base
 
 if TYPE_CHECKING:
+    from bryggeriet_api.models.brew import Brew
     from bryggeriet_api.models.recipe_additional import RecipeAdditional
     from bryggeriet_api.models.recipe_fermentation import RecipeFermentation
     from bryggeriet_api.models.recipe_grain import RecipeGrain
@@ -99,4 +100,8 @@ class Recipe(Base):
         back_populates="recipe",
         cascade="all, delete-orphan",
         order_by="RecipeFermentation.position",
+    )
+    brews: Mapped[list[Brew]] = relationship(
+        "Brew",
+        back_populates="recipe",
     )

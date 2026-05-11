@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from bryggeriet_api.models.brew import Brew
+from bryggeriet_api.models.brew_event import BrewEvent
 from bryggeriet_api.models.recipe import Recipe
 from bryggeriet_api.models.recipe_additional import RecipeAdditional
 from bryggeriet_api.models.recipe_fermentation import RecipeFermentation
@@ -13,6 +15,8 @@ from bryggeriet_api.models.session import Session
 from bryggeriet_api.models.user import User
 
 __all__ = [
+    "Brew",
+    "BrewEvent",
     "Recipe",
     "RecipeAdditional",
     "RecipeFermentation",

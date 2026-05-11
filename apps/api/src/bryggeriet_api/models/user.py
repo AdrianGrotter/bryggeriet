@@ -11,6 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from bryggeriet_api.db import Base
 
 if TYPE_CHECKING:
+    from bryggeriet_api.models.brew import Brew
     from bryggeriet_api.models.recipe import Recipe
     from bryggeriet_api.models.session import Session
 
@@ -47,6 +48,11 @@ class User(Base):
     )
     recipes: Mapped[list[Recipe]] = relationship(
         "Recipe",
+        back_populates="owner",
+        cascade="all, delete-orphan",
+    )
+    brews: Mapped[list[Brew]] = relationship(
+        "Brew",
         back_populates="owner",
         cascade="all, delete-orphan",
     )

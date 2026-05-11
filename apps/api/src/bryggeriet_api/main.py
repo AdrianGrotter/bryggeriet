@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from bryggeriet_api.auth.router import router as auth_router
+from bryggeriet_api.brews.router import router as brews_router
 from bryggeriet_api.recipes.router import router as recipes_router
 from bryggeriet_api.settings import get_settings
 
@@ -57,3 +58,4 @@ async def api_healthz() -> dict[str, Any]:
 
 app.include_router(auth_router)
 app.include_router(recipes_router)
+app.include_router(brews_router)
