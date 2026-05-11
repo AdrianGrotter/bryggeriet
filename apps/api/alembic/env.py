@@ -11,6 +11,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from bryggeriet_api import models  # noqa: F401  (register ORM models with Base.metadata)
 from bryggeriet_api.db import Base
 from bryggeriet_api.settings import get_settings
 

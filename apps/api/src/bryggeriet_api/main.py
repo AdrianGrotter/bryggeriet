@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from bryggeriet_api.auth.router import router as auth_router
 from bryggeriet_api.settings import get_settings
 
 __version__ = "0.1.0"
@@ -51,3 +52,6 @@ async def healthz() -> dict[str, Any]:
 async def api_healthz() -> dict[str, Any]:
     """Liveness probe alias for Vercel's /api/* routing."""
     return _healthz_payload()
+
+
+app.include_router(auth_router)
