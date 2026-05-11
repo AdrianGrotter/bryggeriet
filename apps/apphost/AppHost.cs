@@ -1,6 +1,6 @@
 // Bryggeriet AppHost — orchestrates Postgres, the FastAPI backend, and the Next.js
 // frontend for local development only. Production deploys to Vercel and never sees
-// this project. Run via `cd apps/apphost && dotnet run`.
+// this project. Run via `aspire run --project apps/apphost` (or `dotnet run` from here).
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -21,6 +21,17 @@ var postgres = builder
 
 var db = postgres.AddDatabase("bryggeriet");
 
+// Build the asyncpg URL as a plain string before passing it to WithEnvironment.
+// Aspire 13's WithEnvironment overload set includes a ReferenceExpression variant
+// whose interpolated-string handler constrains arguments to IValueProvider, so
+// an inline $"...{postgresPort}..." picks the wrong overload and fails to compile
+// on the int interpolation. String concatenation produces a plain `string` and
+// resolves to the unambiguous `WithEnvironment(string, string)` overload.
+string databaseUrl =
+    "postgresql+asyncpg://postgres:bryggeriet@localhost:"
+    + postgresPort
+    + "/bryggeriet";
+
 var api = builder
     .AddUvicornApp("api", "../api", "bryggeriet_api.main:app")
     .WithUv()
@@ -28,10 +39,7 @@ var api = builder
     .WithHttpEndpoint(port: apiPort)
     .WithHttpHealthCheck("/healthz")
     .WaitFor(db)
-    .WithEnvironment(
-        "BRYGGERIET_DATABASE_URL",
-        $"postgresql+asyncpg://postgres:bryggeriet@localhost:{postgresPort}/bryggeriet"
-    );
+    .WithEnvironment("BRYGGERIET_DATABASE_URL", databaseUrl);
 
 builder
     .AddNextJsApp("web", "../web")
